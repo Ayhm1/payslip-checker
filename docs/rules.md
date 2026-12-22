@@ -35,6 +35,7 @@ The estimate looks at one month alone. Tax is really corrected over the year, an
 ## Assumptions we made
 
 - A shift that crosses midnight belongs to the day and week in which it starts. The guides do not say.
+- With two shifts in a day, one of them at night, the whole day gets the 7-hour limit. The guides do not say.
 - The break is unpaid and falls in the middle of the shift.
 - Rest starts at the same hour every week. Real Shabbat entry times move, so Friday-evening pay can be off.
 - The rest day can be Friday, Saturday or Sunday, for workers of different faiths. The guides we read do not list the days.

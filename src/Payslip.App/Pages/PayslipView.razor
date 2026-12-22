@@ -6,8 +6,11 @@
     var slip = S.State.SlipFor(S.Month);
     var month = S.ResultFor(S.Month).ToList();
     bool filled = slip.Hours.Values.Any(h => h > 0);
-    var lines = PayslipComparer.Compare(month, S.State.AgreedRate, slip.Hours, slip.Rate > 0 ? slip.Rate : S.State.AgreedRate);
+    decimal agreed = S.State.RateOn(S.Month.ToDateTime(default)), paidRate = slip.Rate > 0 ? slip.Rate : agreed;
+    var lines = PayslipComparer.Compare(month, agreed, slip.Hours, paidRate);
     decimal owed = lines.Sum(l => l.OwedMoney), paid = lines.Sum(l => l.PaidMoney), missing = Math.Round(owed - paid, 2);
+    // Payslips round every line, so a few shekels are not a mistake.
+    bool matches = Math.Abs(missing) < 5;
 }
 
 <div class="hero">
@@ -18,12 +21,16 @@
     }
     else
     {
-        <p>@(missing > 0 ? S.T("شكله ناقصك", "You may be missing") : missing < 0 ? S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by") : S.T("القسيمة زابطة", "The payslip matches"))</p>
-        @if (missing != 0)
+        <p>@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be missing") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by"))</p>
+        @if (!matches)
         {
             <p class="total"><bdi dir="ltr">@Store.Money(Math.Abs(missing))</bdi></p>
         }
         <p>@S.T("إلك", "Owed") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، وبالقسيمة", ", payslip") <bdi dir="ltr">@Store.Money(paid)</bdi></p>
+        @if (paidRate != agreed)
+        {
+            <p>@S.T("أجر الساعة بالقسيمة", "Hourly pay on the payslip:") <bdi dir="ltr">@Store.Money(paidRate)</bdi> @S.T("بدل", "instead of") <bdi dir="ltr">@Store.Money(agreed)</bdi></p>
+        }
     }
     <label class="upload @(progress is null ? "" : "busy")">
         @(progress is null ? S.T("صوّر أو ارفع: قسيمة، ورقة ساعات", "Photo or PDF: payslip, hours sheet") : progress == 0 ? S.T("بحضّر القارئ...", "Getting ready...") : S.T($"بقرأ... {progress}%", $"Reading... {progress}%"))
@@ -71,7 +78,7 @@
                 <td>@((line?.OwedHours ?? 0).ToString("0.##"))</td>
                 <td>
                     <NumberBox aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" Value="slip.Hours[p]" ValueChanged="v => Set(x => slip.Hours[p] = x, v)" />
-                    @if (filled && month.Count > 0 && gap != 0)
+                    @if (filled && month.Count > 0 && Math.Abs(gap) > .05m)
                     {
                         <small class="@(gap > 0 ? "error" : "")">@(gap > 0 ? S.T($"ناقص {gap:0.##}", $"{gap:0.##} short") : S.T($"زيادة {-gap:0.##}", $"{-gap:0.##} extra"))</small>
                     }
@@ -95,7 +102,7 @@
     <table class="taken">
         <thead><tr><th>@S.T("الخصم", "Deduction")</th><th>@S.T("المتوقع", "Expected")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
         <tbody>
-            @Row(S.T("ضريبة الدخل", "Income tax"), "מס הכנסה", S.T($"بتكبر كل ما زاد راتبك. إلك خصم عليها {S.State.CreditPoints * TaxRules.CreditPoint:N0} ₪ من نقاط الزيكوي.", $"Grows with your pay. Your credit points take ₪{S.State.CreditPoints * TaxRules.CreditPoint:N0} off it."), expected.IncomeTax, slip.IncomeTax, v => slip.IncomeTax = v)
+            @Row(S.T("ضريبة الدخل", "Income tax"), "מס הכנסה", S.T($"بتكبر كل ما زاد راتبك. إلك خصم عليها {S.State.CreditPoints * TaxRules.CreditPoint:N0} ₪ من نقاطك الضريبية.", $"Grows with your pay. Your credit points take ₪{S.State.CreditPoints * TaxRules.CreditPoint:N0} off it."), expected.IncomeTax, slip.IncomeTax, v => slip.IncomeTax = v)
             @Row(S.T("تأمين وطني", "National insurance"), "ביטוח לאומי", S.T("للبطالة وإصابات العمل والتقاعد.", "For unemployment, work injuries and old age."), expected.NationalInsurance, slip.NationalInsurance, v => slip.NationalInsurance = v)
             @Row(S.T("تأمين صحي", "Health insurance"), "מס בריאות", S.T("لصندوق المرضى.", "For your health fund."), expected.Health, slip.Health, v => slip.Health = v)
             @Row(S.T("تقاعد", "Pension"), "פנסיה", S.T("هاي مصاريك، بتتجمع باسمك. عادة 6%.", "This is your money, saved in your name. Usually 6%."), null, slip.Pension, v => slip.Pension = v)
@@ -105,7 +112,12 @@
     {
         <p><b>@S.T("ليش الضريبة أعلى؟", "Why is the tax higher?")</b> @S.T("الأسباب المعروفة: عندك شغل تاني وما عملت تنسيق ضريبي (תיאום מס)، أو ما عبّيت نموذج 101 فما انحسبت نقاطك، أو شهر سابق كان راتبه أعلى والضريبة بتتعدل على كل السنة. اسأل المحاسبة أي واحد منهم.", "Common reasons: a second job without tax coordination (תיאום מס), a missing form 101 so your credit points were not used, or higher pay earlier in the year, since tax is corrected over the whole year. Ask payroll which one it is.")</p>
     }
-    @if (other > 1)
+    string[] blank = [.. new[] { slip.IncomeTax == 0 && expected.IncomeTax > 20 ? S.T("الضريبة", "income tax") : "", slip.NationalInsurance == 0 ? S.T("التأمين الوطني", "national insurance") : "", slip.Health == 0 ? S.T("التأمين الصحي", "health insurance") : "", slip.Pension == 0 ? S.T("التقاعد", "pension") : "" }.Where(b => b != "")];
+    @if (other > 1 && blank.Length > 0)
+    {
+        <p>@S.T($"باقي {other:N2} ₪ مش مشروحين. عبّي من القسيمة: {string.Join("، ", blank)}.", $"₪{other:N2} is not explained yet. Fill in from the payslip: {string.Join(", ", blank)}.")</p>
+    }
+    else if (other > 1)
     {
         <p><b>@S.T($"في كمان {other:N2} ₪ مخصومة لإشي تاني.", $"Another ₪{other:N2} was taken for something else.")</b> @S.T("ممكن وجبات، سلفة، نقابة أو تأمين. دور عليها بالقسيمة، واسأل عنها إذا مش مفهومة.", "It could be meals, an advance, a union or insurance. Find it on the payslip and ask if it isn't clear.")</p>
     }
@@ -117,7 +129,7 @@
 
 <details>
     <summary>@S.T("تفاصيل زيادة", "More details")</summary>
-    <label>@S.T("نقاط الزيكوي (נקודות זיכוי). رجال 2.25، نساء 2.75، وفي زيادة للأولاد.", "Credit points (נקודות זיכוי). Men 2.25, women 2.75, more with children.")
+    <label>@S.T("نقاط الخصم من الضريبة (נקודות זיכוי). رجال 2.25، نساء 2.75، وفي زيادة للأولاد.", "Credit points (נקודות זיכוי). Men 2.25, women 2.75, more with children.")
         <NumberBox Value="S.State.CreditPoints" ValueChanged="v => Set(x => S.State.CreditPoints = x, v)" step="0.25" />
     </label>
     <label>@S.T("أجر الساعة بالقسيمة، إذا مختلف عن الاتفاق", "Hourly pay on the payslip, if different")
@@ -191,7 +203,7 @@
         foundShifts = TimesheetReader.Read(read.Lines, S.Month);
         if (foundShifts.Count >= 3) return;
         foundShifts = [];
-        await UsePayslip(PayslipReader.Read(read.Lines, S.State.AgreedRate));
+        await UsePayslip(PayslipReader.Read(read.Lines, S.State.RateOn(S.Month.ToDateTime(default))));
     }
 
     async Task UsePayslip(PayslipReading r)

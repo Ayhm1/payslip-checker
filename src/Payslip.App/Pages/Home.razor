@@ -17,7 +17,7 @@
             {
                 case 0: <MonthView GoToSettings="() => tab = 2" /> break;
                 case 1: <PayslipView /> break;
-                default: <SettingsView /> break;
+                default: <SettingsView GoToCalendar="() => tab = 0" /> break;
             }
         </main>
         <button type="button" id="install" hidden aria-label="@S.T("نزّل التطبيق", "Install the app")">
@@ -55,7 +55,7 @@
             await JS.InvokeVoidAsync("app.vibrate");
         }
         await S.ReadWidget();
-        if (S.State.AgreedRate <= 0) tab = 2;
+        if (S.State.AgreedRate <= 0 && S.State.WorkingSince is null && S.State.RestingSince is null) tab = 2;
         loaded = true;
         StateHasChanged();
         self = DotNetObjectReference.Create(this);

@@ -51,7 +51,7 @@ button { min-height: 48px; font: inherit; color: inherit; cursor: pointer; }
 .choices { display: flex; gap: .4rem; margin-bottom: .75rem; }
 .choices button { flex: 1; padding: 0 .3rem; background: var(--soft); border: 1px solid transparent; border-radius: 24px; }
 .choices button[aria-pressed=true] { font-weight: 700; color: var(--bg); background: var(--text); }
-.times { display: grid; grid-template-columns: 1fr 1fr 4.5rem; gap: .5rem; }
+.times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem; gap: .5rem; }
 
 .receipt { margin: 1.25rem 0 .5rem; padding: .75rem 1rem; background: var(--soft); border-radius: 4px; }
 .receipt div { display: grid; grid-template-columns: 1fr auto 5rem; align-items: baseline; gap: .75rem; padding: .4rem 0; font-size: .92rem; }
@@ -114,7 +114,7 @@ nav [aria-current] svg { stroke-width: 2.4; }
 .found { margin-bottom: 1.5rem; }
 .found ul { list-style: none; margin: 0; padding: 0; }
 .found li { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--soft); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: end; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: end; }
 .taken td:nth-child(2) { width: 5rem; }
 .taken th span { color: var(--muted); font-size: .9rem; }
 
@@ -137,3 +137,14 @@ nav [aria-current] svg { stroke-width: 2.4; }
 .week button { flex: 1 0 22%; }
 .main:disabled { color: var(--muted); background: var(--soft); cursor: default; }
 .notice { white-space: pre-line; }
+
+/* Time and date fields need about 140px each. */
+@media (max-width: 379px) {
+    .times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .editor .pair { grid-template-columns: 1fr; }
+}
+
+.hero .intro { margin-top: .75rem; }
+.hero .dark { width: 100%; margin-top: .75rem; font-weight: 700; color: var(--vest); background: var(--black); border: 0; border-radius: 27px; }
+.times { align-items: end; }
+.ask { padding: .75rem 1rem; background: var(--soft); border-radius: 14px; }

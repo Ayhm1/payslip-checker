@@ -12,9 +12,25 @@
 <div class="hero">
     <h1>@S.T("شروطي بالشغل", "My terms at work")</h1>
     <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
-        <NumberBox Value="st.AgreedRate" ValueChanged="v => Set(() => st.AgreedRate = v)" />
+        <NumberBox Value="st.AgreedRate" Max="AppState.HighestRate" ValueChanged="ChangeRate" />
     </label>
+    @if (st.Entries.Count == 0)
+    {
+        <p class="intro">@S.T("سجّل وردياتك، وشوف كم إلك وليش، وإذا القسيمة ناقصة.", "Save your shifts, see what you are owed and why, and whether your payslip is short.")</p>
+        @if (st.AgreedRate > 0)
+        {
+            <button type="button" class="dark" @onclick="GoToCalendar">@S.T("كمّل عالتقويم", "Go to the calendar")</button>
+        }
+    }
 </div>
+@foreach (var old in st.OldRates.OrderBy(r => r.Before))
+{
+    <p>@S.T($"قبل {S.MonthName(old.Before)} كان أجرك", $"Before {S.MonthName(old.Before)} your pay was") <bdi dir="ltr">@Store.Money(old.Rate)</bdi></p>
+}
+@if (st.OldRates.Count > 0)
+{
+    <button type="button" class="plain" @onclick="() => Set(st.OldRates.Clear)">@S.T("لا، احسب كل الشهور على الأجر الجديد", "No, use the new pay for every month")</button>
+}
 
 <fieldset>
     <legend>@S.T("أيام الشغل بالأسبوع", "Working days a week")</legend>
@@ -85,6 +101,17 @@
         if (!await JS.InvokeAsync<bool>("app.addWidget"))
             message = S.T("اضغط مطوّل على مكان فاضي بالشاشة الرئيسية، اختار Widgets، وبعدها كاشف الراتب.", "Press and hold an empty spot on the home screen, choose Widgets, then this app.");
     }
+
+    [Parameter] public EventCallback GoToCalendar { get; set; }
+
+    /// <summary>A raise counts from this month on, so past payslips keep the pay they had.</summary>
+    Task ChangeRate(decimal rate) => Set(() =>
+    {
+        var month = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        if (S.State.AgreedRate > 0 && S.State.Entries.Any(e => e.Date < month) && S.State.OldRates.All(r => r.Before != month))
+            S.State.OldRates.Add(new(month, S.State.AgreedRate));
+        S.State.AgreedRate = rate;
+    });
 
     static string Pressed(bool on) => on ? "true" : "false";
 

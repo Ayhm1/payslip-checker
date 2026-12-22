@@ -21,7 +21,8 @@ public static partial class PayslipReader
 
     public static PayslipReading Read(IReadOnlyList<string> lines, decimal agreedRate)
     {
-        var options = lines.Select(PayLines).Where(l => l.Count > 0).ToList();
+        // Paid days off are not worked hours. Counting them would hide missing ones.
+        var options = lines.Where(l => !Has(l, "חופש", "מחלה", "הבראה", "נסיעות") && !HolidayPattern().IsMatch(l)).Select(PayLines).Where(l => l.Count > 0).ToList();
 
         // The base rate is the number that explains the most lines. On a tie, the one closest to the agreed rate.
         decimal? rate = options.SelectMany(l => l).Select(p => p.Rate).Append(agreedRate).Distinct()
@@ -34,7 +35,8 @@ public static partial class PayslipReader
         var hours = new Dictionary<int, decimal>();
         foreach (var line in options)
         {
-            var found = line.FirstOrDefault(p => rate is { } r && Match(p, r) is not null);
+            // Without a label, normal hours are likelier than overtime.
+            var found = line.Where(p => rate is { } r && Match(p, r) is not null).MinBy(p => Match(p, rate!.Value) == 100 ? 0 : 1);
             if (found is null || Match(found, rate!.Value) is not { } percent) continue;
             if (percent < 100)
             {
@@ -45,12 +47,18 @@ public static partial class PayslipReader
         }
         if (hours.GetValueOrDefault(100) < 0) hours[100] = 0;
 
-        return new PayslipReading(rate, hours, FindMonth(lines),
-            Amount(lines, "סהכ תשלומים", "ברוטו"), Amount(lines, "נטו לתשלום", "נטו"),
-            Amount(lines, "מס הכנסה"), Amount(lines, "ביטוח לאומי", "בטוח לאומי"),
-            Amount(lines, "מס בריאות", "דמי בריאות", "ביטוח בריאות"),
-            Amount(lines, "פנסיה", "תגמולי עובד", "תגמולים", "קצבה"));
+        // The sum that a tax is taken from often stands above the tax itself, with the same words.
+        var totals = lines.Where(l => !Has(l, "ברוטו למס", "ברוטו לקצבה", "ברוטו לבטוח", "ברוטו לביטוח")).ToList();
+        var taken = lines.Where(l => !Has(l, "ברוטו", "שכר", "חייב", "מבוטח", "בסיס")).ToList();
+        decimal? gross = Amount(totals, "סהכ תשלומים", "ברוטו");
+        decimal? Taken(params string[] names) => Amount(taken, names) is { } a && (gross is null || a <= gross / 2) ? a : null;
+
+        return new PayslipReading(rate, hours, FindMonth(lines), gross, Amount(totals, "נטו לתשלום", "נטו"),
+            Taken("מס הכנסה"), Taken("ביטוח לאומי", "בטוח לאומי"), Taken("מס בריאות", "דמי בריאות", "ביטוח בריאות"),
+            Taken("פנסיה", "תגמולי עובד", "תגמולים", "קצבה"));
     }
+
+    static bool Has(string line, params string[] words) => words.Any(w => line.Contains(w) || line.Contains(Reverse(w)));
 
     static int? Match(PayLine line, decimal baseRate)
     {
@@ -91,7 +99,7 @@ public static partial class PayslipReader
                 string line = raw.Replace("\"", "").Replace("״", "").Replace("'", "").Replace("׳", "");
                 if (!line.Contains(name) && !line.Contains(Reverse(name))) continue;
                 // Employer payments and yearly totals are not taken from this month's pay.
-                if (new[] { "מעסיק", "מעביד", "מצטבר" }.Any(w => line.Contains(w) || line.Contains(Reverse(w)))) continue;
+                if (Has(line, "מעסיק", "מעביד", "מצטבר")) continue;
                 var amounts = Numbers(AnyPercent().Replace(line, " ")).Where(n => n > 0).ToList();
                 // Money is printed with its agorot, so 364.63 beats a stray 7.
                 if (amounts.Count > 0) return amounts.Find(n => n.Scale > 0) is > 0 and var money ? money : amounts[0];
@@ -114,6 +122,10 @@ public static partial class PayslipReader
 
     [GeneratedRegex(@"(?<![\d.,])(?<n>25|50|100|125|150|175|200)(?:\.0+)?\s*%|%\s*(?<n>25|50|100|125|150|175|200)(?![\d.,])")]
     private static partial Regex PercentPattern();
+
+    // A paid holiday. Work on a holiday has a percent on its line and still counts.
+    [GeneratedRegex(@"(?<!\w)(?:חג|גח|חגים|םיגח)(?!\w)(?!.*%)(?<!%.*)")]
+    private static partial Regex HolidayPattern();
 
     [GeneratedRegex(@"[\d.]+%|%[\d.]+")]
     private static partial Regex AnyPercent();

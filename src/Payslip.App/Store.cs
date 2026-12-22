@@ -22,6 +22,8 @@ public class Store(IJSRuntime js)
 
     public string T(string arabic, string english) => State.English ? english : arabic;
 
+    public decimal Pay(ShiftPay s) => s.Parts.Sum(p => p.Money(State.RateOn(s.Shift.Start)));
+
     public IEnumerable<ShiftPay> ResultFor(DateOnly month) =>
         Result.Where(r => r.Shift.Start.Year == month.Year && r.Shift.Start.Month == month.Month);
 
@@ -78,11 +80,19 @@ public class Store(IJSRuntime js)
             var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = pause };
             var before = State.Entries.ToList();
             State.Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
+            // A repeated shift is only a plan, so real times replace it. A short tap by mistake does not.
+            var planned = State.Entries.Where(e => !e.IsDayOff && e.ToShift() is var s && s.Start < now && start < s.End && length >= (s.End - s.Start) / 2).ToList();
+            State.Entries.RemoveAll(planned.Contains);
             State.Entries.Add(entry);
             try
             {
                 await Save();
                 Notice = T($"تسجلت: {times}، مع استراحة {pause} دقيقة. إذا مش زابط عدّلها من يومها بالتقويم.", $"Saved: {times}, with a {pause}-minute break. Wrong? Change it on its day in the calendar.");
+                if (planned.Count > 0)
+                {
+                    string old = string.Join(", ", planned.Select(e => T($"من {e.Start:HH:mm} لـ {e.End:HH:mm}", $"{e.Start:HH:mm}–{e.End:HH:mm}")));
+                    Notice += "\n" + T($"بدّلت الوردية اللي كانت مسجلة {old}.", $"It replaced the saved shift {old}.");
+                }
                 return;
             }
             catch (ArgumentException)
@@ -194,7 +204,8 @@ public class Store(IJSRuntime js)
     void Use(string json)
     {
         var loaded = JsonSerializer.Deserialize<AppState>(json) ?? throw new JsonException();
-        if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null) throw new JsonException();
+        if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null) throw new JsonException();
+        loaded.AgreedRate = Math.Clamp(loaded.AgreedRate, 0, AppState.HighestRate);
         loaded.MoveOldPayslip();
         var result = loaded.Calculate();
         State = loaded;
@@ -204,6 +215,9 @@ public class Store(IJSRuntime js)
     static readonly string[] ArabicDays = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
     static readonly string[] ArabicMonths = ["كانون ثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين أول", "تشرين ثاني", "كانون أول"];
 
+    static readonly string[] ShortArabicDays = ["أحد", "اثن", "ثلا", "أرب", "خمي", "جمع", "سبت"];
+
+    public string ShortDay(DayOfWeek d) => T(ShortArabicDays[(int)d], d.ToString()[..3]);
     public string DayName(DayOfWeek d) => T(ArabicDays[(int)d], d.ToString());
     public string MonthName(DateOnly m) => T($"{ArabicMonths[m.Month - 1]} {m.Year}", m.ToString("MMMM yyyy"));
 

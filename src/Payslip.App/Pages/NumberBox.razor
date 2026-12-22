@@ -6,12 +6,13 @@
 
 @code {
     [Parameter] public decimal Value { get; set; }
+    [Parameter] public decimal Max { get; set; } = 1_000_000;
     [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Rest { get; set; }
 
     Task Change(ChangeEventArgs e)
     {
         decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number);
-        return ValueChanged.InvokeAsync(Math.Clamp(number, 0, 1_000_000));
+        return ValueChanged.InvokeAsync(Math.Clamp(number, 0, Max));
     }
 }

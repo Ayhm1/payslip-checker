@@ -19,6 +19,9 @@ public class Entry
     }
 }
 
+/// <summary>The hourly pay before a raise.</summary>
+public record OldRate(DateOnly Before, decimal Rate);
+
 /// <summary>A weekly rest timed with the clock.</summary>
 public record Rest(DateTime From, DateTime To);
 
@@ -40,10 +43,15 @@ public class Slip
 public class AppState
 {
     public static readonly int[] Percents = [100, 125, 150, 175, 200];
+    public const decimal HighestRate = 1000;
 
     public bool English { get; set; }
-    // shortcut: one rate for all months, store it per month when a pay rise should not change past months.
+    /// <summary>The rate now. Earlier months may have an older one.</summary>
     public decimal AgreedRate { get; set; }
+    public List<OldRate> OldRates { get; set; } = [];
+
+    public decimal RateOn(DateTime day) =>
+        OldRates.Where(r => DateOnly.FromDateTime(day) < r.Before).MinBy(r => r.Before)?.Rate ?? AgreedRate;
     public bool SixDayWeek { get; set; }
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
     public TimeOnly RestStart { get; set; } = new(16, 0);

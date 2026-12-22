@@ -48,6 +48,18 @@ public class ReaderTests
         Assert.Equal(364.63m, PayslipReader.Read(["מס הכנסה 7 364.63"], 45).IncomeTax);
 
     [Fact]
+    public void PaidDaysOffAreNotWorkedHours() =>
+        Assert.Equal("100:160 150:8", Hours(PayslipReader.Read(
+            ["שכר יסוד 160 45.00 7,200.00", "חופשה 17.2 45.00 774.00", "דמי מחלה 8 45.00 360.00", "חג 8 45.00 360.00", "עבודה בחג 150% 8 67.50 540.00"], 45)));
+
+    [Fact]
+    public void TheTaxedSumIsNotTheTax()
+    {
+        var r = PayslipReader.Read(["ברוטו לקצבה 9,000.00", "סה\"כ תשלומים 7,588.00", "ברוטו למס הכנסה 7,588.00", "שכר מבוטח ביטוח לאומי 7,588.00", "מס הכנסה 237.42", "ביטוח לאומי 78.92"], 45);
+        Assert.Equal((7588m, 237.42m, 78.92m), (r.Gross, r.IncomeTax, r.NationalInsurance));
+    }
+
+    [Fact]
     public void ReversedHebrewIsStillFound() =>
         Assert.Equal(120.5m, PayslipReader.Read(["120.50 הסנכה סמ"], 45).IncomeTax);
 
@@ -58,6 +70,12 @@ public class ReaderTests
     [InlineData("9:00 16:30 07:00 ראשון 01/11", "01 07:00-16:30 b30")]
     [InlineData("01/11 07:00 16:30 9:00 8:36 0:24", "01 07:00-16:30 b30")]
     [InlineData("3 שלישי 07:00 15:00", "03 07:00-15:00 b0")]
+    [InlineData("01/11 ראשון 15:00 23:00 8:00", "01 15:00-23:00 b0")]
+    [InlineData("01/11 ראשון 09:00 17:00 8:00", "01 09:00-17:00 b0")]
+    [InlineData("01/11 ראשון 15:00 23:00 7:30", "01 15:00-23:00 b30")]
+    [InlineData("8:00 23:00 15:00 ראשון 01/11", "01 15:00-23:00 b0")]
+    [InlineData("01/11 ראשון 07:00 20:00", "01 07:00-20:00 b0")]
+    [InlineData("01/11/2026 07:00 20:00 12.50", "01 07:00-20:00 b30")]
     [InlineData("סה\"כ 176:30 168:00", "")]
     [InlineData("31/2 07:00 16:00", "")]
     public void ReadsHoursSheetLines(string line, string expected) =>

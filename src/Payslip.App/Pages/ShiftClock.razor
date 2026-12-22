@@ -9,7 +9,7 @@
         <p>
             @if (live is not null)
             {
-                @S.T("طلعت لهلأ", "Earned so far:") @:&#32;<b><bdi dir="ltr">@Store.Money(live.Parts.Sum(p => p.Money(S.State.AgreedRate)))</bdi></b><br />
+                @S.T("طلعت لهلأ", "Earned so far:") @:&#32;<b><bdi dir="ltr">@Store.Money(S.Pay(live))</bdi></b><br />
                 @S.T("هلأ ساعتك على", "Now at") @:&#32;<b><bdi dir="ltr">@live.Parts[^1].Percent%</bdi></b> (@S.PartReason(live.Parts[^1]))
             }
         </p>
