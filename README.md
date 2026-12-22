@@ -1,5 +1,7 @@
 # Payslip Checker · كاشف نقص الراتب
 
+**[Open the app](https://ayhm1.github.io/payslip-checker/)**
+
 Shift workers in Israel are owed 125% to 200% for overtime, night shifts and rest days. This phone app takes your shifts and
 your payslip, and shows in Arabic how much may be missing and at which rate. It runs in the browser, and your data stays on your device.
 
