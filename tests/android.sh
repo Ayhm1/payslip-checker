@@ -55,7 +55,9 @@ adb root; adb wait-for-device; adb shell settings put global auto_time 0
 # Later than now, because the clock must not run backwards.
 adb shell date 010507002027.10; widget shift; sleep 2; shot 9-long-start
 adb shell am force-stop $app
-adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15; adb root; adb wait-for-device
+adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15
+# The connection can drop once more right after the restart.
+for _ in 1 2 3 4 5; do adb root && break; sleep 5; done; adb wait-for-device
 adb shell settings put global auto_time 0; adb shell date 010516052027.40; sleep 2
 widget shift; sleep 2; shot 10-long-end
 open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
