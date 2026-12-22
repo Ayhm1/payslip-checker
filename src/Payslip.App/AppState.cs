@@ -24,6 +24,7 @@ public class AppState
 {
     public static readonly int[] Percents = [100, 125, 150, 175, 200];
 
+    public bool English { get; set; }
     public decimal AgreedRate { get; set; }
     public bool SixDayWeek { get; set; }
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
@@ -32,9 +33,11 @@ public class AppState
     public List<Entry> Entries { get; set; } = [];
 
     public DateOnly Month { get; set; }
+    /// <summary>Zero means the payslip shows the agreed rate.</summary>
     public decimal PaidRate { get; set; }
     public Dictionary<int, decimal> PaidHours { get; set; } = Percents.ToDictionary(p => p, _ => 0m);
 
+    public decimal RateOnPayslip => PaidRate > 0 ? PaidRate : AgreedRate;
     public WorkTerms Terms => new(SixDayWeek, RestDay, RestStart, ShortDay);
 
     public bool InMonth(DateTime d) => d.Year == Month.Year && d.Month == Month.Month;
@@ -51,14 +54,14 @@ public class AppState
     /// <summary>Made-up numbers for trying the app.</summary>
     public static AppState Demo()
     {
-        var state = new AppState { AgreedRate = 45, PaidRate = 45, Month = new(2026, 11, 1), ShortDay = DayOfWeek.Thursday };
+        var state = new AppState { AgreedRate = 45, Month = new(2026, 11, 1), ShortDay = DayOfWeek.Thursday };
         void Add(int day, int from, int to, int pause = 30) =>
             state.Entries.Add(new() { Date = new(2026, 11, day), Start = new(from, 0), End = new(to, 0), BreakMinutes = pause });
         foreach (int d in new[] { 1, 2, 3, 4, 5 }) Add(d, 7, 18);
         foreach (int d in new[] { 8, 9, 10, 11, 12 }) Add(d, 19, 6);
         Add(14, 8, 16);
         foreach (int d in new[] { 15, 16, 17, 18 }) Add(d, 7, 16);
-        state.PaidHours = new() { [100] = 130, [125] = 17, [150] = 0, [175] = 0, [200] = 0 };
+        state.PaidHours = new() { [100] = 129.5m, [125] = 17, [150] = 0, [175] = 0, [200] = 0 };
         return state;
     }
 }

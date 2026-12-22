@@ -6,9 +6,9 @@ public static class PayslipComparer
     public static List<ComparisonLine> Compare(
         IEnumerable<ShiftPay> owed, decimal agreedRate, IReadOnlyDictionary<int, decimal> paidHours, decimal paidRate)
     {
-        var owedHours = owed.SelectMany(s => s.MinutesByPercent)
-            .GroupBy(p => p.Key)
-            .ToDictionary(g => g.Key, g => g.Sum(p => p.Value) / 60m);
+        var owedHours = owed.SelectMany(s => s.Parts)
+            .GroupBy(p => p.Percent)
+            .ToDictionary(g => g.Key, g => g.Sum(p => p.Minutes) / 60m);
 
         return owedHours.Keys.Union(paidHours.Keys).Order()
             .Select(percent =>

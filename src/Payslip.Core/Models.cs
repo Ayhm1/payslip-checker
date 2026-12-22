@@ -13,8 +13,17 @@ public record WorkTerms(
     TimeOnly RestStart = default,
     DayOfWeek? ShortDay = null);
 
-/// <summary>A shift and how many of its minutes are owed at each percent of the hourly rate.</summary>
-public record ShiftPay(Shift Shift, bool IsNight, IReadOnlyDictionary<int, int> MinutesByPercent);
+/// <summary>Why a minute is overtime: the day was already full, or the week was.</summary>
+public enum Overtime { None, Daily, Weekly }
+
+/// <summary>A group of minutes owed at the same percent, for the same reason.</summary>
+public record PayPart(int Percent, Overtime Overtime, bool IsRest, int Minutes)
+{
+    public decimal Money(decimal hourlyRate) => Minutes * hourlyRate * Percent / 6000;
+}
+
+/// <summary>A shift, how long its day was before overtime, and what each part of it is owed.</summary>
+public record ShiftPay(Shift Shift, bool IsNight, int DailyLimit, IReadOnlyList<PayPart> Parts);
 
 /// <summary>One rate, compared: what the law gives against what the payslip shows.</summary>
 public record ComparisonLine(int Percent, decimal OwedHours, decimal PaidHours, decimal OwedMoney, decimal PaidMoney)

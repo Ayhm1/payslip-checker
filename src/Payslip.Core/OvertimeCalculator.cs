@@ -25,23 +25,29 @@ public static class OvertimeCalculator
 
                 foreach (var shift in day)
                 {
-                    var minutes = new SortedDictionary<int, int>();
+                    var minutes = new Dictionary<PayPart, int>();
                     foreach (var t in WorkedMinutes(shift))
                     {
                         int percent = 100;
-                        // Daily first, then weekly: a minute that is daily overtime never fills the weekly base.
-                        if (workedToday >= limit || regularThisWeek + daysOffSoFar >= LaborRules.WeeklyBase)
+                        var overtime = regularThisWeek + daysOffSoFar >= LaborRules.WeeklyBase ? Overtime.Weekly
+                            : workedToday >= limit ? Overtime.Daily
+                            : Overtime.None;
+                        // Only regular minutes fill the weekly base, so daily overtime is never counted twice.
+                        if (overtime != Overtime.None)
                         {
                             percent += overtimeToday < LaborRules.FirstOvertimeBlock ? 25 : 50;
                             overtimeToday++;
                         }
                         else regularThisWeek++;
 
-                        if (LaborRules.IsRestTime(t, terms)) percent += 50;
+                        bool isRest = LaborRules.IsRestTime(t, terms);
+                        if (isRest) percent += 50;
                         workedToday++;
-                        minutes[percent] = minutes.GetValueOrDefault(percent) + 1;
+                        var part = new PayPart(percent, overtime, isRest, 0);
+                        minutes[part] = minutes.GetValueOrDefault(part) + 1;
                     }
-                    results.Add(new ShiftPay(shift, LaborRules.IsNightShift(shift), minutes));
+                    var parts = minutes.Select(m => m.Key with { Minutes = m.Value }).ToList();
+                    results.Add(new ShiftPay(shift, LaborRules.IsNightShift(shift), limit, parts));
                 }
             }
         }

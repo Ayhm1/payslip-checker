@@ -16,8 +16,8 @@ public class OvertimeTests
 
     static string Pay(WorkTerms terms, IEnumerable<Shift> shifts, params PaidAbsence[] off) =>
         string.Join(" ", OvertimeCalculator.Calculate(shifts, terms, off)
-            .SelectMany(s => s.MinutesByPercent).GroupBy(p => p.Key).OrderBy(g => g.Key)
-            .Select(g => $"{g.Key}%:{g.Sum(p => p.Value) / 60.0:0.##}"));
+            .SelectMany(s => s.Parts).GroupBy(p => p.Percent).OrderBy(g => g.Key)
+            .Select(g => $"{g.Key}%:{g.Sum(p => p.Minutes) / 60.0:0.##}"));
 
     [Fact]
     public void KolZchut_ShortDayWorkedInFull_IsOneOvertimeHour() =>
@@ -110,8 +110,21 @@ public class OvertimeTests
             }).ToList();
             var paid = OvertimeCalculator.Calculate(shifts, random.Next(2) == 0 ? FiveDay : SixDay);
             Assert.Equal(shifts.Sum(s => (s.End - s.Start).TotalMinutes - s.BreakMinutes),
-                paid.Sum(p => p.MinutesByPercent.Values.Sum()));
+                paid.Sum(p => p.Parts.Sum(x => x.Minutes)));
         }
+    }
+
+    [Fact]
+    public void EachPartSaysWhyItIsPaidThatWay()
+    {
+        var pay = OvertimeCalculator.Calculate([.. SunToThu(8), Net(Friday, 8, from: 12.5)], SixDay)[^1];
+        Assert.Equal(7 * 60, pay.DailyLimit);
+        Assert.Equal([
+            new PayPart(100, Overtime.None, false, 120),
+            new PayPart(125, Overtime.Weekly, false, 120),
+            new PayPart(200, Overtime.Weekly, true, 240),
+        ], pay.Parts);
+        Assert.Equal(360m, pay.Parts[2].Money(45));
     }
 
     [Fact]
