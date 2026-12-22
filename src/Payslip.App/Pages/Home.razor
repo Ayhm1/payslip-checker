@@ -20,10 +20,12 @@
                 default: <SettingsView GoToCalendar="() => tab = 0" /> break;
             }
         </main>
+        @* Always there, because screen readers only announce changes inside a box they already know. *@
+        <div role="status">
         @if (S.Notice is not null)
         {
             <div class="toast">
-                <p role="status">@S.Notice</p>
+                <p>@S.Notice</p>
                 @if (S.UndoFrom is not null)
                 {
                     <button type="button" @onclick="S.Undo">@S.T("تراجع", "Undo")</button>
@@ -31,6 +33,7 @@
                 <button type="button" aria-label="@S.T("سكّر الرسالة", "Close the message")" @onclick="() => S.Say(null)">✕</button>
             </div>
         }
+        </div>
         <button type="button" id="install" hidden aria-label="@S.T("نزّل التطبيق", "Install the app")">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّلني", "Install")</span>
         </button>

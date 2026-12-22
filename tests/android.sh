@@ -40,7 +40,7 @@ for round in 1 2 3 4 5 6; do
   echo "Round $round works"
 done
 adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
-open; find_text 'تراجع'
+open; find_text '(?:آخر وردية|تراجع)'; shot 6-app-done
 adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
 open; find_text 'نهاية العطلة'; shot 8-app-rest
 # What was just saved must survive the app being killed at once.

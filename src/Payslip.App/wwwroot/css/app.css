@@ -149,7 +149,7 @@ dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
 .found li { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--sunk); }
 
 /* What was just saved, and the way back */
-.toast { position: fixed; z-index: 1; inset: auto .75rem calc(5rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .25rem; max-width: 30.5rem; margin: auto; padding: .35rem .5rem .35rem .35rem; padding-inline: 1rem .35rem; color: var(--card); background: var(--ink); border-radius: 18px; animation: rise .25s; }
+.toast { position: fixed; z-index: 1; inset: auto .75rem calc(5rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .25rem; max-width: 30.5rem; margin: auto; padding: .35rem .5rem .35rem .35rem; padding-inline: 1rem .35rem; color: var(--card); background: var(--ink); border-radius: 18px; }
 .toast p { flex: 1; margin: .4rem 0; font-size: .92rem; white-space: pre-line; }
 .toast button { min-width: 48px; color: inherit; background: none; border: 0; }
 .toast button:not(:last-child) { padding: 0 .75rem; font-weight: 700; color: light-dark(#ffb52e, #8a4b00); }
