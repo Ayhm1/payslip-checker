@@ -59,9 +59,9 @@ saved=$(adb shell cat /data/data/$app/files/state.json)
 echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
 
 # Back closes the open day before it leaves the app.
-# The message covers part of the calendar, so it is closed first.
+# The message can cover the calendar. The comma tells the day from the last shift line, which names it too.
 tap 'سكّر الرسالة'; sleep 1
-adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5'; sleep 2; find_text 'اشتغلت'; shot 12-day
+adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5,'; sleep 2; find_text 'اشتغلت'; shot 12-day
 adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
 # The settings tab, by its place, because other texts name it too.
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
