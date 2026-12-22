@@ -1,0 +1,67 @@
+@using System.Globalization
+@inject Store S
+
+@{
+    var slip = S.State.SlipFor(S.Month);
+    var month = S.ResultFor(S.Month).ToList();
+    bool filled = slip.Hours.Values.Any(h => h > 0);
+    var lines = PayslipComparer.Compare(month, S.State.AgreedRate, slip.Hours, slip.Rate > 0 ? slip.Rate : S.State.AgreedRate);
+    decimal owed = lines.Sum(l => l.OwedMoney), paid = lines.Sum(l => l.PaidMoney), missing = Math.Round(owed - paid, 2);
+}
+
+<div class="hero">
+    <MonthPicker Moved="StateHasChanged" />
+    @if (!filled || month.Count == 0)
+    {
+        <p>@(month.Count == 0 ? S.T("ما في ورديات مسجلة بهالشهر.", "No shifts saved in this month.") : S.T("انقل الساعات من القسيمة، وبنقارنها بوردياتك.", "Copy the hours from the payslip to compare them with your shifts."))</p>
+    }
+    else
+    {
+        <p>@(missing > 0 ? S.T("شكله ناقصك", "You may be missing") : missing < 0 ? S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by") : S.T("القسيمة زابطة", "The payslip matches"))</p>
+        @if (missing != 0)
+        {
+            <p class="total"><bdi dir="ltr">@Store.Money(Math.Abs(missing))</bdi></p>
+        }
+        <p>@S.T("إلك", "Owed") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، وبالقسيمة", ", payslip") <bdi dir="ltr">@Store.Money(paid)</bdi></p>
+    }
+</div>
+
+<table>
+    <thead><tr><th>@S.T("النسبة", "Rate")</th><th>@S.T("وردياتك", "Shifts")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
+    <tbody>
+        @foreach (int p in AppState.Percents)
+        {
+            var line = lines.FirstOrDefault(l => l.Percent == p);
+            decimal gap = Math.Round((line?.OwedHours ?? 0) - slip.Hours[p], 2);
+            <tr>
+                <th scope="row"><bdi dir="ltr">@p%</bdi><small>@S.RateMeaning(p)</small></th>
+                <td>@((line?.OwedHours ?? 0).ToString("0.##"))</td>
+                <td>
+                    <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" value="@slip.Hours[p].ToString(CultureInfo.InvariantCulture)" @onchange="e => SetHours(slip, p, e.Value)" />
+                    @if (filled && gap != 0)
+                    {
+                        <small class="@(gap > 0 ? "error" : "")">@(gap > 0 ? S.T($"ناقص {gap:0.##}", $"{gap:0.##} short") : S.T($"زيادة {-gap:0.##}", $"{-gap:0.##} extra"))</small>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<details>
+    <summary>@S.T("القسيمة مكتوبة بشكل تاني؟", "Payslip looks different?")</summary>
+    <p>@S.T("إذا كل الساعات على 100% وفي سطر لحال فيه 25% أو 50%، اطرح ساعات هالسطر من الـ100% وحطها عند 125% أو 150%.", "If all hours are at 100% with a separate 25% or 50% line, take that line's hours off the 100% and enter them at 125% or 150%.")</p>
+    <label>@S.T("أجر الساعة بالقسيمة، إذا مختلف عن الاتفاق", "Hourly pay on the payslip, if different")
+        <InputNumber @bind-Value="slip.Rate" @bind-Value:after="S.Save" min="0" step="0.01" inputmode="decimal" />
+    </label>
+</details>
+<p class="note">@S.T("حساب تقريبي قبل الضريبة، للقطاع الخاص والأجر بالساعة. مش استشارة قانونية. مصاري الإجازات مش داخلة.", "An estimate before tax, for hourly private-sector workers. Not legal advice. Pay for days off is not included.")</p>
+
+@code {
+    Task SetHours(Slip slip, int percent, object? value)
+    {
+        decimal.TryParse(value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var hours);
+        slip.Hours[percent] = Math.Max(0, hours);
+        return S.Save();
+    }
+}

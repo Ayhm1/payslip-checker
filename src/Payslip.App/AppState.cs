@@ -2,7 +2,7 @@ using Payslip.Core;
 
 namespace Payslip.App;
 
-/// <summary>One row the user typed: a shift, or a paid day off.</summary>
+/// <summary>One saved day: a shift, or a paid day off. A day with no entry is a free day.</summary>
 public class Entry
 {
     public DateOnly Date { get; set; }
@@ -19,49 +19,55 @@ public class Entry
     }
 }
 
-/// <summary>Everything the app remembers. Saved only in this browser.</summary>
+/// <summary>What one month's payslip says.</summary>
+public class Slip
+{
+    /// <summary>Zero means the payslip shows the agreed rate.</summary>
+    public decimal Rate { get; set; }
+    public Dictionary<int, decimal> Hours { get; set; } = AppState.Percents.ToDictionary(p => p, _ => 0m);
+}
+
+/// <summary>Everything the app remembers. Saved only on this phone.</summary>
 public class AppState
 {
     public static readonly int[] Percents = [100, 125, 150, 175, 200];
 
     public bool English { get; set; }
+    // shortcut: one rate for all months, store it per month when a pay rise should not change past months.
     public decimal AgreedRate { get; set; }
     public bool SixDayWeek { get; set; }
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
     public TimeOnly RestStart { get; set; } = new(16, 0);
     public DayOfWeek? ShortDay { get; set; }
     public List<Entry> Entries { get; set; } = [];
+    public Dictionary<string, Slip> Slips { get; set; } = [];
 
+    // The first version saved a single payslip in these three.
     public DateOnly Month { get; set; }
-    /// <summary>Zero means the payslip shows the agreed rate.</summary>
     public decimal PaidRate { get; set; }
-    public Dictionary<int, decimal> PaidHours { get; set; } = Percents.ToDictionary(p => p, _ => 0m);
+    public Dictionary<int, decimal>? PaidHours { get; set; }
 
-    public decimal RateOnPayslip => PaidRate > 0 ? PaidRate : AgreedRate;
     public WorkTerms Terms => new(SixDayWeek, RestDay, RestStart, ShortDay);
 
-    public bool InMonth(DateTime d) => d.Year == Month.Year && d.Month == Month.Month;
+    public Slip SlipFor(DateOnly month)
+    {
+        string key = month.ToString("yyyy-MM");
+        if (!Slips.TryGetValue(key, out var slip)) Slips[key] = slip = new Slip();
+        return slip;
+    }
 
-    /// <summary>Prices every shift, then keeps the chosen month, so a week that starts in the previous month still counts.</summary>
+    public void MoveOldPayslip()
+    {
+        if (PaidHours is null) return;
+        Slips[Month.ToString("yyyy-MM")] = new Slip { Rate = PaidRate, Hours = PaidHours };
+        PaidHours = null;
+    }
+
+    /// <summary>Prices every saved shift. Weeks that cross two months need both, so filter by month afterwards.</summary>
     public List<ShiftPay> Calculate()
     {
         var off = Entries.Where(e => e.IsDayOff)
             .Select(e => new PaidAbsence(e.Date, LaborRules.DailyLimit(e.Date, false, Terms)));
-        return OvertimeCalculator.Calculate(Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()), Terms, off)
-            .Where(p => InMonth(p.Shift.Start)).ToList();
-    }
-
-    /// <summary>Made-up numbers for trying the app.</summary>
-    public static AppState Demo()
-    {
-        var state = new AppState { AgreedRate = 45, Month = new(2026, 11, 1), ShortDay = DayOfWeek.Thursday };
-        void Add(int day, int from, int to, int pause = 30) =>
-            state.Entries.Add(new() { Date = new(2026, 11, day), Start = new(from, 0), End = new(to, 0), BreakMinutes = pause });
-        foreach (int d in new[] { 1, 2, 3, 4, 5 }) Add(d, 7, 18);
-        foreach (int d in new[] { 8, 9, 10, 11, 12 }) Add(d, 19, 6);
-        Add(14, 8, 16);
-        foreach (int d in new[] { 15, 16, 17, 18 }) Add(d, 7, 16);
-        state.PaidHours = new() { [100] = 129.5m, [125] = 17, [150] = 0, [175] = 0, [200] = 0 };
-        return state;
+        return OvertimeCalculator.Calculate(Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()), Terms, off);
     }
 }

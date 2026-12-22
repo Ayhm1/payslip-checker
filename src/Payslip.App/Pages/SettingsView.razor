@@ -1,0 +1,120 @@
+@using System.Text.Json
+@inject Store S
+@inject IJSRuntime JS
+
+@{
+    var st = S.State;
+    var restEve = (DayOfWeek)(((int)st.RestDay + 6) % 7);
+    // Any week works for showing when the rest ends.
+    var restEnd = new DateTime(2026, 11, 1 + (int)restEve).Add(st.RestStart.ToTimeSpan()).AddHours(LaborRules.RestHours);
+}
+
+<div class="hero">
+    <h1>@S.T("شروطي بالشغل", "My terms at work")</h1>
+    <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
+        <InputNumber @bind-Value="st.AgreedRate" @bind-Value:after="S.Save" min="0" step="0.01" inputmode="decimal" />
+    </label>
+</div>
+
+<fieldset>
+    <legend>@S.T("أيام الشغل بالأسبوع", "Working days a week")</legend>
+    <div class="choices">
+        <button type="button" aria-pressed="@Pressed(!st.SixDayWeek)" @onclick="() => Set(() => st.SixDayWeek = false)">5</button>
+        <button type="button" aria-pressed="@Pressed(st.SixDayWeek)" @onclick="() => Set(() => st.SixDayWeek = true)">6</button>
+    </div>
+</fieldset>
+<fieldset>
+    <legend>@S.T("يوم العطلة الأسبوعي", "Weekly rest day")</legend>
+    <div class="choices">
+        @foreach (var d in new[] { DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday })
+        {
+            <button type="button" aria-pressed="@Pressed(st.RestDay == d)" @onclick="() => Set(() => st.RestDay = d)">@S.DayName(d)</button>
+        }
+    </div>
+</fieldset>
+<label>@S.T($"العطلة بتبدأ {S.DayName(restEve)} الساعة", $"Rest starts on {S.DayName(restEve)} at")
+    <InputDate Type="InputDateType.Time" @bind-Value="st.RestStart" @bind-Value:after="S.Save" />
+</label>
+<p>@S.T($"36 ساعة، يعني لحد {S.DayName(restEnd.DayOfWeek)} الساعة {restEnd:HH:mm}. أي شغل بهالوقت عليه زيادة 50%. الساعة بتكون مكتوبة بعقدك.", $"It lasts 36 hours, until {S.DayName(restEnd.DayOfWeek)} at {restEnd:HH:mm}. Work in that time is paid 50% more. Your contract should state the hour.")</p>
+@if (!st.SixDayWeek)
+{
+    <label>@S.T("يوم دوامه أقصر بساعة", "A day that is one hour shorter")
+        <InputSelect @bind-Value="st.ShortDay" @bind-Value:after="S.Save">
+            <option value="">@S.T("ما في، أو ما بعرف", "None, or I don't know")</option>
+            @foreach (var d in Enum.GetValues<DayOfWeek>())
+            {
+                <option value="@d">@S.DayName(d)</option>
+            }
+        </InputSelect>
+    </label>
+}
+
+<h2>@S.T("التطبيق", "The app")</h2>
+<div class="rows">
+    <button type="button" @onclick="Install">@S.T("نزّله عالتلفون", "Install on this phone")</button>
+    <button type="button" @onclick="() => Set(() => st.English = !st.English)">@(st.English ? "عربي" : "English")</button>
+    <button type="button" @onclick="Backup">@S.T("احفظ نسخة احتياطية", "Save a backup file")</button>
+    <label class="file">@S.T("رجّع نسخة احتياطية", "Restore a backup file")<InputFile OnChange="RestoreFile" accept=".json" /></label>
+    <button type="button" class="error" @onclick="Clear">@(confirmClear ? S.T("متأكد؟ اضغط كمان مرة، وبنمسح كل شي", "Sure? Press again to delete everything") : S.T("امسح كل البيانات", "Delete all data"))</button>
+</div>
+@if (message is not null)
+{
+    <p role="status">@message</p>
+}
+<p class="note">@S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات Chrome بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing Chrome's data deletes it, so keep a backup.")</p>
+
+@code {
+    bool confirmClear;
+    string? message;
+
+    static string Pressed(bool on) => on ? "true" : "false";
+
+    Task Set(Action change)
+    {
+        change();
+        message = null;
+        return S.Save();
+    }
+
+    async Task Install()
+    {
+        message = await JS.InvokeAsync<string>("app.install") switch
+        {
+            "installed" => S.T("التطبيق منزّل عندك.", "The app is installed."),
+            "dismissed" => null,
+            _ => S.T("من قائمة Chrome (⋮) اختار \"إضافة إلى الشاشة الرئيسية\".", "In Chrome's menu (⋮), choose \"Add to Home screen\"."),
+        };
+    }
+
+    async Task Backup()
+    {
+        await JS.InvokeVoidAsync("app.download", $"payslip-{DateTime.Today:yyyy-MM-dd}.json", S.Export());
+        message = S.T("النسخة نزلت بالتنزيلات.", "The backup is in your downloads.");
+    }
+
+    async Task RestoreFile(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 5_000_000));
+            await S.Restore(await reader.ReadToEndAsync());
+            message = S.T($"رجعت البيانات. الأيام المسجلة: {S.State.Entries.Count}.", $"Restored. Days saved: {S.State.Entries.Count}.");
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or IOException)
+        {
+            message = S.T("هالملف مش نسخة احتياطية من التطبيق. ما غيرنا إشي.", "This file is not a backup from this app. Nothing was changed.");
+        }
+    }
+
+    async Task Clear()
+    {
+        if (!confirmClear)
+        {
+            confirmClear = true;
+            return;
+        }
+        await S.Clear();
+        confirmClear = false;
+        message = S.T("انمسح كل شي.", "Everything was deleted.");
+    }
+}

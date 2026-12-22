@@ -93,6 +93,16 @@ public class OvertimeTests
     public void SundayRestDay_WrapsAroundTheWeek() =>
         Assert.Equal("150%:4", Pay(SixDay with { RestDay = Sunday }, [Net(Sunday, 4)]));
 
+    [Theory]
+    [InlineData(4, "100%:7 125%:2")]
+    [InlineData(16, "150%:7 125%:2")]
+    public void NightWorker_BackOnSaturdayNight_DependsOnWhenRestStarted(int restStart, string expected)
+    {
+        // Rest from Friday 04:00 ends Saturday 16:00. Rest from Friday 16:00 ends Sunday 04:00.
+        var pay = Pay(SixDay with { RestStart = new(restStart, 0) }, [Net(Saturday, 9, from: 21)]);
+        Assert.Equal(expected.Split(' ').Order(), pay.Split(' ').Order());
+    }
+
     [Fact]
     public void TwoShiftsOnOneDay_ShareTheDailyLimit() =>
         Assert.Equal("100%:8 125%:2", Pay(SixDay, [Net(Monday, 5, from: 6), Net(Monday, 5, from: 13)]));

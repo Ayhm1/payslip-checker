@@ -1,12 +1,12 @@
 {
-  "name": "كاشف نقص الراتب",
+  "name": "كاشف الراتب",
   "lang": "ar",
   "dir": "rtl",
   "short_name": "كاشف الراتب",
   "id": "./",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "background_color": "#ffd21f",
   "theme_color": "#ffd21f",
   "prefer_related_applications": false,
   "icons": [
