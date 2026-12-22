@@ -8,7 +8,11 @@ screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat 
 # Waits for a text on the screen, then prints its middle point.
 find_text() {
   for _ in $(seq 20); do
-    at=$(screen | grep -oP "(text|content-desc)=\"[^\"]*$1[^\"]*\".*?bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ')
+    now=$(screen)
+    # The emulator's own launcher can freeze, and its warning covers the app until it is answered.
+    wait=$(echo "$now" | grep "Launcher isn" | grep -oP 'text="Wait".*?bounds="\K[^"]+' | tr -c '0-9\n' ' ')
+    if [ -n "$wait" ]; then adb shell input tap $(echo "$wait" | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); sleep 2; continue; fi
+    at=$(echo "$now" | grep -oP "(text|content-desc)=\"[^\"]*$1[^\"]*\".*?bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ')
     if [ -n "$at" ]; then echo "$at" | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; return; fi
     sleep 2
   done
