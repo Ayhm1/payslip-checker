@@ -77,7 +77,7 @@
             await JS.InvokeVoidAsync("app.vibrate");
         }
         await S.ReadWidget();
-        if (S.State.AgreedRate <= 0 && S.State.WorkingSince is null && S.State.RestingSince is null) tab = 2;
+        if (S.State.AgreedRate <= 0 && S.State.Entries.Count == 0 && S.State.WorkingSince is null && S.State.RestingSince is null) tab = 2;
         loaded = true;
         StateHasChanged();
         self = DotNetObjectReference.Create(this);
