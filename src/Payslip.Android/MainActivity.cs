@@ -14,12 +14,14 @@ namespace Payslip.Android;
 
 /// <summary>Shows the web app from files inside the APK, and gives it what a web page cannot do: the widget, the camera, saving a file.</summary>
 [Activity(Name = "com.ayhm1.payslip.MainActivity", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden)]
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode,
+    WindowSoftInputMode = SoftInput.AdjustResize)]
 public class MainActivity : Activity
 {
     const int ChooseFile = 1, SaveFile = 2;
 
     WebView? web;
+    View? top, bottom;
     IValueCallback? chosen;
     // On disk, because Android may stop the app while the person chooses where to save.
     string BackupFile => Path.Combine(CacheDir!.AbsolutePath, "backup.json");
@@ -38,9 +40,8 @@ public class MainActivity : Activity
         web.AddJavascriptInterface(new Bridge(this), "Android");
 
         // New Android versions draw under the system bars, so each bar gets a strip in the right color.
-        View top = new(this), bottom = new(this);
-        top.SetBackgroundResource(Resource.Color.page);
-        bottom.SetBackgroundResource(Resource.Color.bar);
+        (top, bottom) = (new(this), new(this));
+        Paint();
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.AddView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0));
         page.AddView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
@@ -48,6 +49,38 @@ public class MainActivity : Activity
         if (OperatingSystem.IsAndroidVersionAtLeast(35)) page.SetOnApplyWindowInsetsListener(new Bars(top, bottom));
         SetContentView(page);
         web.LoadUrl(Site.Home);
+    }
+
+    /// <summary>The colors around the page, for the light or the dark theme the phone has now.</summary>
+    void Paint()
+    {
+        top!.SetBackgroundResource(Resource.Color.page);
+        bottom!.SetBackgroundResource(Resource.Color.bar);
+        // A web view is white until the page is drawn.
+        web!.SetBackgroundColor(new(GetColor(Resource.Color.page)));
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return;
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+            Window!.SetStatusBarColor(new(GetColor(Resource.Color.page)));
+            Window.SetNavigationBarColor(new(GetColor(Resource.Color.bar)));
+        }
+        int dark = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
+        bool night = (Resources!.Configuration!.UiMode & global::Android.Content.Res.UiMode.NightMask) == global::Android.Content.Res.UiMode.NightYes;
+        Window!.InsetsController?.SetSystemBarsAppearance(night ? 0 : dark, dark);
+    }
+
+    /// <summary>The theme changed, at sunset for example. The page stays as it is, with what was typed in it.</summary>
+    public override void OnConfigurationChanged(global::Android.Content.Res.Configuration config)
+    {
+        base.OnConfigurationChanged(config);
+        if (web is not null) Paint();
+    }
+
+    protected override void OnDestroy()
+    {
+        web?.Destroy();
+        web = null;
+        base.OnDestroy();
     }
 
     protected override void OnResume()
@@ -66,7 +99,7 @@ public class MainActivity : Activity
 
     /// <summary>Back closes the open day first. Only then does it leave the app.</summary>
 #pragma warning disable CA1422 // The newer way needs Android 13.
-    public override void OnBackPressed() => web!.EvaluateJavascript("window.app?.back?.() ?? false", new Answer(closed => { if (closed != "true") MoveTaskToBack(true); }));
+    public override void OnBackPressed() => web?.EvaluateJavascript("window.app?.back?.() ?? false", new Answer(closed => { if (closed != "true") MoveTaskToBack(true); }));
 #pragma warning restore CA1422
 
     class Answer(Action<string?> then) : Java.Lang.Object, IValueCallback
@@ -116,11 +149,11 @@ public class MainActivity : Activity
                 byte[] text = File.ReadAllBytes(BackupFile);
                 using (var file = ContentResolver!.OpenOutputStream(target, "wt")!) file.Write(text);
                 File.Delete(BackupFile);
-                Toast.MakeText(this, "انحفظت النسخة.", ToastLength.Short)!.Show();
+                Toast.MakeText(this, new Clock(this).Text("انحفظت النسخة.", "Backup saved."), ToastLength.Short)!.Show();
             }
             catch (Exception e) when (e is IOException or Java.IO.IOException)
             {
-                Toast.MakeText(this, "ما انحفظت النسخة. جرب مكان تاني.", ToastLength.Long)!.Show();
+                Toast.MakeText(this, new Clock(this).Text("ما انحفظت النسخة. جرب مكان تاني.", "Backup not saved. Try another place."), ToastLength.Long)!.Show();
             }
         }
     }
@@ -152,6 +185,16 @@ public class MainActivity : Activity
             {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new Dictionary<string, string>(), new MemoryStream());
             }
+        }
+
+        /// <summary>Android may stop the page alone when memory is short. Everything is saved, so open it again.</summary>
+        public override bool OnRenderProcessGone(WebView? view, RenderProcessGoneDetail? detail)
+        {
+            app.web = null;
+            (view?.Parent as ViewGroup)?.RemoveView(view);
+            view?.Destroy();
+            app.Recreate();
+            return true;
         }
 
         public override bool ShouldOverrideUrlLoading(WebView? view, IWebResourceRequest? request) => request?.Url?.Host != Host;

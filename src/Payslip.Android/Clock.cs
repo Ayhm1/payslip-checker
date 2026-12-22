@@ -28,10 +28,10 @@ public class Clock(Context context)
         {
             // The app saves whole minutes, so a shift that ends in its first minute is not saved.
             bool tooShort = now - start < TimeSpan.FromMinutes(1) && now.Minute == start.Minute;
-            said = tooShort ? Text("أقل من دقيقة، ما تسجل إشي", "Under a minute, nothing saved") : Text($"تسجل من {start:HH:mm} لـ {now:HH:mm}", $"Saved {start:HH:mm} to {now:HH:mm}");
+            said = tooShort ? Text("أقل من دقيقة، ما تسجل إشي", "Under a minute, nothing saved") : Text($"تسجلت الوردية من {start:HH:mm} لـ {now:HH:mm}", $"Shift saved, {start:HH:mm} to {now:HH:mm}");
             if (!tooShort) last = said;
         }
-        else if (what == "shift") said = Text($"بلش نهارك {now:HH:mm}", $"Day started {now:HH:mm}");
+        else if (what == "shift") said = Text($"بلش اليوم {now:HH:mm}", $"Day started {now:HH:mm}");
         else said = resting is null ? Text($"بلشت العطلة {now:HH:mm}", $"Rest started {now:HH:mm}") : Text($"خلصت العطلة {now:HH:mm}", $"Rest ended {now:HH:mm}");
 
         if (what == "shift") (working, resting) = (working is null ? now : null, null);

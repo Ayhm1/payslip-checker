@@ -95,6 +95,11 @@ public class ReaderTests
     public void IncomeTaxMatchesPublishedExamples(decimal gross, decimal points, decimal pension, decimal tax) =>
         Assert.Equal(tax, TaxRules.Expected(gross, points, pension).IncomeTax);
 
+    [Theory]
+    [InlineData(6072, 364.32)]
+    [InlineData(20000, 826.14)]
+    public void PensionStopsAtTheAverageWage(decimal normalPay, decimal pension) => Assert.Equal(pension, TaxRules.Pension(normalPay));
+
     [Fact]
     public void InsuranceMatchesPublishedExample()
     {

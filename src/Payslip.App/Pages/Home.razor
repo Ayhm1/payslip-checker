@@ -14,7 +14,7 @@
         }
         else
         {
-        <main>
+        <main @key="tab">
             @if (S.DamagedData)
             {
                 <p class="error" role="alert">@S.T("ما قدرنا نقرأ البيانات المحفوظة. إذا معك نسخة احتياطية، رجّعها من الإعدادات.", "We could not read the saved data. If you have a backup, restore it in Settings.")</p>
@@ -23,7 +23,7 @@
             {
                 case 0: <MonthView @ref="month" GoToSettings="() => Open(2)" /> break;
                 case 1: <PayslipView /> break;
-                default: <SettingsView GoToCalendar="() => tab = 0" /> break;
+                default: <SettingsView GoToCalendar="() => Open(0)" /> break;
             }
         </main>
         @* Always there, because screen readers only announce changes inside a box they already know. *@
@@ -51,7 +51,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5" /></svg>@S.T("الشهر", "Month")
             </button>
             <button type="button" aria-current="@(tab == 1 ? "page" : null)" @onclick="() => Open(1)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>@S.T("تحليل", "Check")
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>@S.T("القسيمة", "Payslip")
             </button>
             <button type="button" aria-current="@(tab == 2 ? "page" : null)" @onclick="() => Open(2)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>@S.T("شروطي", "My terms")
@@ -65,10 +65,12 @@
     int tab;
     MonthView? month;
 
-    void Open(int next)
+    async Task Open(int next)
     {
-        if (next != tab) S.Say(null);
+        if (next == tab) return;
+        S.Say(null);
         tab = next;
+        await JS.InvokeVoidAsync("scrollTo", 0, 0);
     }
 
     bool loaded;

@@ -8,6 +8,7 @@ your shift, and see at once what it is worth and why. At the end of the month, c
 It is an estimate before tax, not legal advice. Hebrew overtime calculators already exist. This one speaks Arabic, handles a whole
 month with weeks that cross into it, and compares the result with the payslip.
 
+- **First open:** choose Arabic or English, enter the hourly pay, and start.
 - **Clock:** one tap starts the day, the next one ends it and saves the shift. The Android app has a home screen widget that
   does the same without opening the app.
 - **Repeat:** save the same shift on many days at once.

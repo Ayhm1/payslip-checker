@@ -20,7 +20,7 @@
     {
         <p>@S.T($"أيام مسجلة من قبل، ما بنغيرها: {busy}.", $"Already saved, left as they are: {busy}.")</p>
     }
-    <button type="button" class="main" disabled="@(free == 0)" @onclick="Add">@(free == 0 ? S.T("ما في أيام فاضية بهالمدة", "No empty days in this range") : S.T($"سجّل على {free} {(free is >= 3 and <= 10 ? "أيام" : "يوم")}", $"Save on {free} days"))</button>
+    <button type="button" class="main" disabled="@(free == 0)" @onclick="Add">@(free == 0 ? S.T("ما في أيام فاضية بهالمدة", "No empty days in this range") : S.T("سجّل على " + (free switch { 1 => "يوم واحد", 2 => "يومين", <= 10 => $"{free} أيام", _ => $"{free} يوم" }), free == 1 ? "Save on 1 day" : $"Save on {free} days"))</button>
     @if (error is not null)
     {
         <p class="error" role="alert">@error</p>

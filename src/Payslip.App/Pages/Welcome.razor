@@ -23,11 +23,17 @@
     {
         <h1 tabindex="-1" @ref="title">@S.T("كم إلك عن جد؟", "What are you really owed?")</h1>
         <p>@S.T("كبسة لما تبلش وكبسة لما تخلص. بنحسبلك كل يوم، وبآخر الشهر بتعرف إذا القسيمة ناقصة.", "Tap when you start and tap when you finish. Each day is worked out for you, and at the end of the month you see if your payslip is short.")</p>
-        <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
-            <NumberBox Value="rate" Max="AppState.HighestRate" ValueChanged="v => rate = v" />
-        </label>
-        <button type="button" class="main" @onclick="Finish">@S.T("يلا نبلش", "Let's start")</button>
-        <button type="button" class="plain" @onclick="() => chosen = false">@S.T("غيّر اللغة · Language", "Change language · اللغة")</button>
+        <form @onsubmit="Finish">
+            <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
+                <NumberBox Value="rate" ValueChanged="v => (rate, sure) = (v, false)" step="any" enterkeyhint="go" />
+            </label>
+            @if (sure)
+            {
+                <p class="error" role="alert">@S.T("هاد أجر ساعة، مش شهر. تأكد من الرقم.", "This is pay per hour, not per month. Check the number.")</p>
+            }
+            <button type="submit" class="main">@S.T("يلا نبلش", "Let's start")</button>
+        </form>
+        <button type="button" class="plain" id="language" @onclick="() => chosen = false">@S.T("غيّر اللغة · Language", "Change language · اللغة")</button>
     }
 </main>
 
@@ -35,7 +41,7 @@
     [Parameter] public EventCallback Chosen { get; set; }
 
     ElementReference title;
-    bool chosen, moved;
+    bool chosen, moved, sure;
     decimal rate;
 
     async Task Choose(bool english)
@@ -55,6 +61,12 @@
 
     async Task Finish()
     {
+        // A month's pay typed here would make every number wrong. A second tap means it is really the hourly pay.
+        if (rate > AppState.HighestRate || rate > 200 && !sure)
+        {
+            sure = true;
+            return;
+        }
         S.State.AgreedRate = rate;
         S.State.Greeted = true;
         await S.Save();

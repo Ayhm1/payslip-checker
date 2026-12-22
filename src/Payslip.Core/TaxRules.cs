@@ -11,6 +11,11 @@ public static class TaxRules
     static readonly (decimal UpTo, decimal Rate)[] Brackets =
         [(7_010, .10m), (10_060, .14m), (19_000, .20m), (25_100, .31m), (46_690, .35m), (60_130, .47m), (decimal.MaxValue, .50m)];
 
+    // The compulsory worker's share. It is taken from normal pay up to the average wage, not from overtime.
+    const decimal PensionShare = .06m, PensionCeiling = 13_769;
+
+    public static decimal Pension(decimal normalPay) => Math.Min(normalPay, PensionCeiling) * PensionShare;
+
     const decimal ReducedUpTo = 7_703, InsuranceCeiling = 51_910;
     const decimal PensionCreditRate = .35m, PensionCreditShare = .07m, PensionCreditSalary = 9_700;
 

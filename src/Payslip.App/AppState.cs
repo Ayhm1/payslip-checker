@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Payslip.Core;
 
 namespace Payslip.App;
@@ -71,6 +72,8 @@ public class AppState
     public DateTime? RestingSince { get; set; }
 
     public List<Rest> Rests { get; set; } = [];
+    /// <summary>Required, so that another app's file is not taken for an empty backup.</summary>
+    [JsonRequired]
     public List<Entry> Entries { get; set; } = [];
     public Dictionary<string, Slip> Slips { get; set; } = [];
 
@@ -107,13 +110,23 @@ public class AppState
         PaidHours = null;
     }
 
-    /// <summary>Prices every saved shift. Weeks that cross two months need both, so filter by month afterwards.</summary>
-    public List<ShiftPay> Calculate() => Calculate(Entries);
+    /// <summary>Prices one month. Its first and last week can reach into the months beside it, and decide its weekly overtime.</summary>
+    public List<ShiftPay> Calculate(DateOnly month)
+    {
+        DateOnly first = new(month.Year, month.Month, 1), next = first.AddMonths(1);
+        return Calculate(Entries.Where(e => first.AddDays(-7) < e.Date && e.Date < next.AddDays(7)).ToList())
+            .Where(p => DateOnly.FromDateTime(p.Shift.Start) is var day && first <= day && day < next).ToList();
+    }
+
+    /// <summary>Throws when the saved days cannot all be true.</summary>
+    public void Validate() => OvertimeCalculator.Validate(Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()));
 
     public List<ShiftPay> Calculate(List<Entry> entries)
     {
+        // In a 5-day week one day is an hour shorter. Until we know which, the day off counts as that one, so it never adds overtime.
+        int longest = SixDayWeek || ShortDay is not null ? int.MaxValue : LaborRules.ShortDay;
         var off = entries.Where(e => e.IsDayOff)
-            .Select(e => new PaidAbsence(e.Date, LaborRules.DailyLimit(e.Date, false, Terms)));
+            .Select(e => new PaidAbsence(e.Date, Math.Min(longest, LaborRules.DailyLimit(e.Date, false, Terms))));
         return OvertimeCalculator.Calculate(entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()), Terms, off);
     }
 }

@@ -83,7 +83,11 @@ function listenForTouch(home) {
     });
     document.addEventListener('pointermove', e => {
         if (!from) return;
-        if (days?.size) {
+        // A finger that rested on a day and then moves up or down wants to scroll.
+        if (days?.size === 1 && Math.abs(e.clientY - from.y) > 12 && Math.abs(e.clientY - from.y) > Math.abs(e.clientX - from.x)) {
+            stop();
+            ignoreClick = true;
+        } else if (days?.size) {
             const day = dayAt(e);
             if (day) pick(day);
         } else if (!days && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) clearTimeout(timer);
@@ -100,6 +104,8 @@ function listenForTouch(home) {
             // Pulling the page aside brings the next month from the side where reading continues.
             home.invokeMethodAsync('Swiped', (x > 0) === (getComputedStyle(calendar).direction === 'rtl') ? 1 : -1);
         }
+        // A swipe makes no click, so do not wait for one and swallow the next real tap.
+        setTimeout(() => ignoreClick = false, 50);
     });
     document.addEventListener('pointercancel', stop);
     document.addEventListener('touchmove', e => days && e.preventDefault(), { passive: false });
@@ -213,27 +219,37 @@ window.app = {
         // Typing replaces the old number instead of adding to it.
         document.addEventListener('focusin', e => e.target.type === 'number' && e.target.select());
         listenForTouch(home);
+        // A number that is still being typed counts, even if the app is closed now.
+        document.addEventListener('visibilitychange', () => document.hidden && document.activeElement?.blur());
+        // Another tab saved something, and this one must not write its older copy over it.
+        addEventListener('storage', e => e.key === 'payslip-state' && location.reload());
         makeDraggable(bubble());
         showBubble();
     },
     openSheet(sheet, month) {
         // The Back button, Escape and a tap outside all close the day the same way: it is saved first.
-        const close = e => { e.preventDefault(); month.invokeMethodAsync('Close'); };
+        // Leaving the field first hands over what was typed in it.
+        const close = e => { e.preventDefault(); document.activeElement?.blur(); month.invokeMethodAsync('Close'); };
         sheet.oncancel = close;
         sheet.onclick = e => { if (e.target === sheet) close(e); };
         sheet.onclose = () => { if (sheet.dataset.open) sheet.showModal(); };
         sheet.dataset.open = '1';
         if (!sheet.open) sheet.showModal();
     },
-    closeSheet(sheet) {
+    async closeSheet(sheet) {
         delete sheet.dataset.open;
+        sheet.classList.add('closing');
+        await Promise.allSettled(sheet.getAnimations().map(a => a.finished));
         sheet.close();
+        sheet.classList.remove('closing');
     },
-    /** Called by the phone's Back button. True when it only closed the open day. */
+    /** Called by the phone's Back button. True when it only went one step back inside the app. */
     back() {
         const sheet = document.querySelector('dialog[open]');
-        sheet?.dispatchEvent(new Event('cancel', { cancelable: true }));
-        return !!sheet;
+        if (sheet) return sheet.dispatchEvent(new Event('cancel', { cancelable: true })), true;
+        const before = document.querySelector('#language, nav button:first-child:not([aria-current])');
+        before?.click();
+        return !!before;
     },
     forgetQuery() {
         history.replaceState(null, '', location.pathname);
@@ -267,7 +283,7 @@ window.app = {
             return { lines: isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress) };
         } catch (e) {
             console.info('Could not read the file:', e?.message);
-            return { problem: e?.name === 'PasswordException' ? 'password' : 'unreadable' };
+            return { problem: e?.name === 'PasswordException' ? 'password' : navigator.onLine || window.Android ? 'unreadable' : 'offline' };
         }
     },
 };

@@ -26,13 +26,17 @@
     <label>@S.T($"أجر {Store.Money(st.AgreedRate)} من شهر", $"{Store.Money(st.AgreedRate)} counts from")
         <InputDate Type="InputDateType.Month" TValue="DateOnly" Value="last.Before" ValueChanged="d => MoveRaise(last, d)" ValueExpression="() => last.Before" /></label>
 }
+@if (st.AgreedRate > 200)
+{
+    <p class="error">@S.T("هاد أجر ساعة، مش شهر. تأكد من الرقم.", "This is pay per hour, not per month. Check the number.")</p>
+}
 @foreach (var old in st.OldRates.OrderBy(r => r.Before))
 {
     <p>@S.T($"قبل {S.MonthName(old.Before)} كان أجرك", $"Before {S.MonthName(old.Before)} your pay was") <bdi dir="ltr">@Store.Money(old.Rate)</bdi></p>
 }
 @if (st.OldRates.Count > 0)
 {
-    <button type="button" class="plain" @onclick="() => Set(st.OldRates.Clear)">@S.T("لا، احسب كل الشهور على الأجر الجديد", "No, use the new pay for every month")</button>
+    <button type="button" class="pill" @onclick="() => Set(st.OldRates.Clear)">@S.T("كان غلط، صلّح كل الشهور", "It was a mistake, fix every month")</button>
 }
 
 <fieldset>
@@ -53,7 +57,7 @@
 </fieldset>
 <details>
     <summary>@S.T($"وقت العطلة: {S.DayName(restEve)} {st.RestStart:HH:mm} لـ {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}", $"Rest time: {S.DayName(restEve)} {st.RestStart:HH:mm} to {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}")</summary>
-<label>@S.T($"العطلة بتبدأ {S.DayName(restEve)} الساعة", $"Rest starts on {S.DayName(restEve)} at")
+<label>@S.T($"العطلة بتبلش {S.DayName(restEve)} الساعة", $"Rest starts on {S.DayName(restEve)} at")
     <InputDate Type="InputDateType.Time" @bind-Value="st.RestStart" @bind-Value:after="S.Save" />
 </label>
 <fieldset>
@@ -128,6 +132,7 @@
 
 @code {
     bool confirmClear, native;
+    long asked;
     string? message;
 
     protected override async Task OnInitializedAsync() => native = await JS.InvokeAsync<bool>("app.isNative");
@@ -135,7 +140,7 @@
     async Task AddWidget()
     {
         if (!await JS.InvokeAsync<bool>("app.addWidget"))
-            message = S.T("اضغط مطوّل على مكان فاضي بالشاشة الرئيسية، اختار Widgets، وبعدها كاشف الراتب.", "Press and hold an empty spot on the home screen, choose Widgets, then this app.");
+            message = S.T("اضغط مطوّل على مكان فاضي بالشاشة الرئيسية، اختار «الأدوات» (Widgets)، وبعدها «كاشف الراتب».", "Press and hold an empty spot on the home screen, choose Widgets, then كاشف الراتب.");
     }
 
     [Parameter] public EventCallback GoToCalendar { get; set; }
@@ -144,14 +149,20 @@
     Task ChangeRate(decimal rate) => Set(() =>
     {
         var month = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
-        if (S.State.AgreedRate > 0 && S.State.Entries.Any(e => e.Date < month) && S.State.OldRates.All(r => r.Before != month))
+        if (S.State.AgreedRate > 0 && S.State.Entries.Any(e => e.Date < month) && S.State.OldRates.All(r => r.Before < month))
             S.State.OldRates.Add(new(month, S.State.AgreedRate));
         S.State.AgreedRate = rate;
     });
 
+    /// <summary>A raise stays after the one before it, or that older pay would be lost.</summary>
     Task MoveRaise(OldRate last, DateOnly month) => Set(() =>
     {
-        S.State.OldRates.RemoveAll(r => r == last || r.Before >= month);
+        if (S.State.OldRates.Any(r => r != last && r.Before >= month))
+        {
+            S.Say(S.T("في زيادة قبلها بنفس الوقت أو بعده. اختار شهر بعدها.", "An earlier raise is saved for that month or later. Choose a later month."));
+            return;
+        }
+        S.State.OldRates.Remove(last);
         S.State.OldRates.Add(last with { Before = month });
     });
 
@@ -173,6 +184,7 @@
     {
         change();
         message = null;
+        confirmClear = false;
         return S.Save();
     }
 
@@ -198,7 +210,7 @@
         {
             using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 5_000_000));
             await S.Restore(await reader.ReadToEndAsync());
-            message = S.T($"رجعت البيانات. الأيام المسجلة: {S.State.Entries.Count}.", $"Restored. Days saved: {S.State.Entries.Count}.");
+            message = null;
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or IOException)
         {
@@ -211,10 +223,14 @@
         if (!confirmClear)
         {
             confirmClear = true;
+            asked = Environment.TickCount64;
+            await Task.Delay(6000);
+            confirmClear = false;
             return;
         }
-        await S.Clear();
+        // A double tap is not an answer.
+        if (Environment.TickCount64 - asked < 700) return;
         confirmClear = false;
-        message = S.T("انمسح كل شي.", "Everything was deleted.");
+        await S.Clear();
     }
 }

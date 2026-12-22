@@ -6,6 +6,7 @@ public static class LaborRules
     public const int WeeklyBase = 42 * 60;
     public const int NightDay = 7 * 60;
     public const int DayBeforeRest = 7 * 60;
+    public const int ShortDay = 7 * 60 + 36;
     public const int FirstOvertimeBlock = 2 * 60;
     public const int RestHours = 36;
 
@@ -13,7 +14,7 @@ public static class LaborRules
     public static int DailyLimit(DateOnly date, bool isNight, WorkTerms terms)
     {
         int limit = terms.SixDayWeek ? 8 * 60 : 8 * 60 + 36;
-        if (!terms.SixDayWeek && date.DayOfWeek == terms.ShortDay) limit = 7 * 60 + 36;
+        if (!terms.SixDayWeek && date.DayOfWeek == terms.ShortDay) limit = ShortDay;
         if (date.AddDays(1).DayOfWeek == terms.RestDay) limit = Math.Min(limit, DayBeforeRest);
         if (isNight) limit = Math.Min(limit, NightDay);
         return limit;

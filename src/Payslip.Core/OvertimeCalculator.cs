@@ -8,8 +8,7 @@ public static class OvertimeCalculator
     /// </summary>
     public static List<ShiftPay> Calculate(IEnumerable<Shift> shifts, WorkTerms terms, IEnumerable<PaidAbsence>? absences = null)
     {
-        var ordered = shifts.OrderBy(s => s.Start).ToList();
-        Validate(ordered);
+        var ordered = Validate(shifts);
 
         var results = new List<ShiftPay>();
         foreach (var week in ordered.GroupBy(s => WeekStart(DateOnly.FromDateTime(s.Start))))
@@ -67,8 +66,10 @@ public static class OvertimeCalculator
     }
 
     // shortcut: wall-clock times, so a shift on a clock-change night is off by one hour.
-    static void Validate(List<Shift> ordered)
+    /// <summary>Puts the shifts in order. Throws when one is impossible or overlaps another.</summary>
+    public static List<Shift> Validate(IEnumerable<Shift> shifts)
     {
+        var ordered = shifts.OrderBy(s => s.Start).ToList();
         for (int i = 0; i < ordered.Count; i++)
         {
             var s = ordered[i];
@@ -80,5 +81,6 @@ public static class OvertimeCalculator
             if (i > 0 && s.Start < ordered[i - 1].End)
                 throw new ArgumentException($"Shift {s.Start:yyyy-MM-dd HH:mm} overlaps the one before it.");
         }
+        return ordered;
     }
 }

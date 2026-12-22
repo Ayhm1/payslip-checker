@@ -10,7 +10,6 @@ public class Store(IJSRuntime js)
     const string Key = "payslip-state";
 
     public AppState State { get; private set; } = new();
-    public List<ShiftPay> Result { get; private set; } = [];
     public DateOnly Month { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public bool DamagedData { get; private set; }
 
@@ -25,14 +24,14 @@ public class Store(IJSRuntime js)
         }
     }
 
-    /// <summary>Everything a change can touch, as it was before the change.</summary>
-    public record Snapshot(List<Entry> Entries, List<Rest> Rests, DateTime? WorkingSince, DateTime? RestingSince);
+    /// <summary>Everything a change can touch, as it was before the change. A restore or a wipe replaces State itself.</summary>
+    public record Snapshot(AppState State, List<Entry> Entries, List<Rest> Rests, DateTime? WorkingSince, DateTime? RestingSince);
 
     /// <summary>What Undo goes back to, and the screen that made the change. Only the last change can be undone.</summary>
     Snapshot? before;
     public string? UndoFrom { get; private set; }
 
-    public Snapshot Now() => new(State.Entries.ToList(), State.Rests.ToList(), State.WorkingSince, State.RestingSince);
+    public Snapshot Now() => new(State, State.Entries.ToList(), State.Rests.ToList(), State.WorkingSince, State.RestingSince);
 
     public void AllowUndo(Snapshot snapshot, string from) => (before, UndoFrom) = (snapshot, from);
 
@@ -64,15 +63,22 @@ public class Store(IJSRuntime js)
         }
         string what = pattern.IsDayOff ? T("إجازة مدفوعة", "paid day off") : T($"من {pattern.Start:HH:mm} لـ {pattern.End:HH:mm}", $"{pattern.Start:HH:mm} to {pattern.End:HH:mm}");
         Say(added.Count == 1 ? T($"تسجل {DayName(added[0].Date.DayOfWeek)} {added[0].Date:d/M}: {what}.", $"Saved {DayName(added[0].Date.DayOfWeek)} {added[0].Date:d/M}: {what}.")
-            : T($"انضافوا: {added.Count}، {what}.", $"Added: {added.Count}, {what}."), was, "days");
+            : pattern.IsDayOff ? T($"عدد الأيام اللي انضافت: {added.Count}، {what}.", $"Days added: {added.Count}, {what}.")
+            : T($"عدد الورديات اللي انضافت: {added.Count}، {what}.", $"Shifts added: {added.Count}, {what}."), was, "days");
         return null;
     }
 
     public Task Undo()
     {
-        (State.Entries, State.Rests, State.WorkingSince, State.RestingSince) = before!;
+        GoBack();
         Say(null);
         return Save();
+    }
+
+    void GoBack()
+    {
+        (State, var entries, var rests, var working, var resting) = before!;
+        (State.Entries, State.Rests, State.WorkingSince, State.RestingSince) = (entries, rests, working, resting);
     }
 
     void ForgetUndo() => (before, UndoFrom) = (null, null);
@@ -101,11 +107,17 @@ public class Store(IJSRuntime js)
 
     public decimal Pay(ShiftPay s) => s.Parts.Sum(p => p.Money(State.RateOn(s.Shift.Start)));
 
-    public IEnumerable<ShiftPay> ResultFor(DateOnly month) =>
-        Result.Where(r => r.Shift.Start.Year == month.Year && r.Shift.Start.Month == month.Month);
+    /// <summary>A shift that is still ahead is a plan, so it is not owed yet.</summary>
+    public static bool Worked(ShiftPay s) => s.Shift.End <= DateTime.Now;
 
-    /// <summary>Nothing was ever saved here, so the welcome comes first.</summary>
-    public bool IsNew => !State.Greeted && !DamagedData && State.AgreedRate <= 0 && State.Entries.Count == 0 && State.WorkingSince is null && State.RestingSince is null;
+    /// <summary>Months already priced. Emptied by every save.</summary>
+    readonly Dictionary<(int, int), List<ShiftPay>> priced = [];
+
+    public List<ShiftPay> ResultFor(DateOnly month) =>
+        priced.TryGetValue((month.Year, month.Month), out var known) ? known : priced[(month.Year, month.Month)] = State.Calculate(month);
+
+    /// <summary>The welcome comes first. A tap on the widget before it keeps counting behind it.</summary>
+    public bool IsNew => !State.Greeted && !DamagedData && State.AgreedRate <= 0;
 
     public async Task Load()
     {
@@ -115,9 +127,9 @@ public class Store(IJSRuntime js)
         {
             Use(json);
         }
-        catch (Exception e) when (e is JsonException or ArgumentException)
+        catch (Exception)
         {
-            // Keep the unreadable copy, so the next save does not wipe it.
+            // Whatever is wrong with it, the app must open. Keep the unreadable copy, so the next save does not wipe it.
             await js.InvokeVoidAsync("localStorage.setItem", Key + "-damaged", json);
             DamagedData = true;
         }
@@ -125,7 +137,8 @@ public class Store(IJSRuntime js)
 
     public async Task Save()
     {
-        Result = State.Calculate();
+        State.Validate();
+        priced.Clear();
         await js.InvokeVoidAsync("app.store", Key, Export());
         await js.InvokeVoidAsync("app.showOnWidget", State.WorkingSince?.ToString("s"), State.RestingSince?.ToString("s"), State.English,
             LastShift(DateTime.Now) is { } last ? T($"آخر وردية: {last.Start:d/M}، {last.Start:HH:mm} لـ {last.End:HH:mm}", $"Last shift: {last.Start:d/M}, {last.Start:HH:mm} to {last.End:HH:mm}") : "");
@@ -150,15 +163,12 @@ public class Store(IJSRuntime js)
         State.WorkingSince = null;
         // The clock counts from the second of the tap. Shifts are saved in whole minutes.
         var start = Minute(running);
-        var end = now;
         now = Minute(now);
         var length = now - start;
         string times = T($"{DayName(start.DayOfWeek)} {start:d/M} من {start:HH:mm} لـ {now:HH:mm}", $"{DayName(start.DayOfWeek)} {start:d/M}, {start:HH:mm}–{now:HH:mm}");
         if (length < TimeSpan.FromMinutes(1))
         {
-            // Below zero when the phone's clock was set back.
-            int seconds = Math.Max(0, (int)(end - running).TotalSeconds);
-            Notice = T($"العدّاد اشتغل {seconds} ثانية. أقل من دقيقة ما بينحسب، فما تسجل إشي. من دقيقة وطالع بيتسجل لحاله.", $"The clock ran for {seconds} seconds. Under a minute does not count, so nothing was saved. From one minute up it is saved by itself.");
+            Notice = T("ما تسجل إشي، لأن العدّاد اشتغل أقل من دقيقة. من دقيقة وطالع بيتسجل لحاله.", "Nothing was saved: the clock ran for less than a minute. From one minute up it is saved by itself.");
         }
         else if (length > TimeSpan.FromHours(24))
         {
@@ -166,7 +176,7 @@ public class Store(IJSRuntime js)
         }
         else
         {
-            int pause = length < TimeSpan.FromHours(6) ? 0 : State.Entries.Where(e => !e.IsDayOff).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
+            int pause = length < TimeSpan.FromHours(6) ? 0 : State.Entries.Where(e => !e.IsDayOff && e.ToShift() is var s && s.End - s.Start >= TimeSpan.FromHours(6)).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
             var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = pause };
             State.Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
             // A repeated shift is only a plan, so the real times replace it.
@@ -207,8 +217,10 @@ public class Store(IJSRuntime js)
         else if (State.WorkingSince is null)
         {
             State.RestingSince = Second(now);
+            Notice = T($"بلشت العطلة {now:HH:mm}.", $"Your rest started at {now:HH:mm}.");
+            AllowUndo(was, "clock");
         }
-        else Notice = T("خلص نهارك أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
+        else Notice = T("خلص اليوم أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
         return Save();
     }
 
@@ -240,7 +252,8 @@ public class Store(IJSRuntime js)
     public Task MoveStart(TimeOnly time, DateTime now)
     {
         // Nearest to the old start, so 01:00 instead of 22:00 is the next day and not the one before.
-        DateTime Moved(DateTime start) => new[] { -1, 0, 1 }.Select(d => start.Date.AddDays(d) + time.ToTimeSpan()).Where(t => t <= now).MinBy(t => (t - start).Duration());
+        DateTime Moved(DateTime start) => new[] { -1, 0, 1 }.Select(d => start.Date.AddDays(d) + time.ToTimeSpan()).Where(t => t <= now).DefaultIfEmpty(now).MinBy(t => (t - start).Duration());
+        if (UndoFrom != "clock") Say(null);
         if (State.WorkingSince is { } work)
         {
             var moved = Moved(work);
@@ -255,9 +268,10 @@ public class Store(IJSRuntime js)
     public Task CancelClock()
     {
         // Cancelling a shift that was only just started also brings back the rest it ended.
-        if (UndoFrom == "clock" && State.WorkingSince is not null && before!.WorkingSince is null) return Undo();
-        AllowUndo(Now(), "clock");
-        State.WorkingSince = State.RestingSince = null;
+        var was = Now();
+        if (UndoFrom == "clock" && State.WorkingSince is not null && before!.WorkingSince is null) GoBack();
+        else State.WorkingSince = State.RestingSince = null;
+        AllowUndo(was, "clock");
         Notice = T("انلغى العدّاد وما تسجل إشي.", "The clock was cancelled and nothing was saved.");
         return Save();
     }
@@ -308,7 +322,8 @@ public class Store(IJSRuntime js)
     {
         if (State.WorkingSince is not { } running || Minute(running) is var start && Minute(now) <= start || now - start > TimeSpan.FromHours(24)) return null;
         // Only this week can change the rate, and this runs again every minute.
-        var near = State.Entries.Where(e => Math.Abs(e.Date.DayNumber - DateOnly.FromDateTime(start).DayNumber) <= 7).ToList();
+        // The running shift replaces a planned one, as it will when it ends.
+        var near = State.Entries.Where(e => Math.Abs(e.Date.DayNumber - DateOnly.FromDateTime(start).DayNumber) <= 7 && !(e.Planned && e.ToShift() is var s && s.Start < now && start < s.End)).ToList();
         near.Add(new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = 0 });
         try
         {
@@ -331,14 +346,18 @@ public class Store(IJSRuntime js)
     /// <summary>Replaces everything with a backup. Throws and changes nothing if the backup is not valid.</summary>
     public Task Restore(string json)
     {
+        var was = Now();
         Use(json);
+        DamagedData = false;
+        Say(T($"رجعت البيانات. الأيام المسجلة: {State.Entries.Count}.", $"Restored. Days saved: {State.Entries.Count}."), was, "all");
         return Save();
     }
 
     public Task Clear()
     {
-        ForgetUndo();
+        var was = Now();
         State = new AppState { English = State.English, Greeted = true };
+        Say(T("انمسح كل شي.", "Everything was deleted."), was, "all");
         return Save();
     }
 
@@ -346,16 +365,23 @@ public class Store(IJSRuntime js)
     {
         var loaded = JsonSerializer.Deserialize<AppState>(json) ?? throw new JsonException();
         if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null) throw new JsonException();
+        if (loaded.Entries.Contains(null!) || loaded.Rests.Contains(null!) || loaded.OldRates.Contains(null!)) throw new JsonException();
+        foreach (string key in loaded.Slips.Keys.ToList())
+        {
+            var slip = loaded.Slips[key] ??= new Slip();
+            slip.Hours ??= [];
+            foreach (int percent in AppState.Percents) slip.Hours.TryAdd(percent, 0);
+        }
         loaded.AgreedRate = Math.Clamp(loaded.AgreedRate, 0, AppState.HighestRate);
         if (loaded.RestEnd is { } end) loaded.RestEnd = Math.Clamp(end, 1440, 3 * 1440 - 1);
         if (loaded.WorkingSince is { } work) loaded.WorkingSince = WallClock(work);
         if (loaded.RestingSince is { } resting) loaded.RestingSince = WallClock(resting);
         loaded.Rests = loaded.Rests.Select(r => new Rest(WallClock(r.From), WallClock(r.To))).ToList();
         loaded.MoveOldPayslip();
-        var result = loaded.Calculate();
+        loaded.Validate();
         State = loaded;
         ForgetUndo();
-        Result = result;
+        priced.Clear();
     }
 
     static readonly string[] ArabicDays = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -373,10 +399,10 @@ public class Store(IJSRuntime js)
     public string RateMeaning(int percent) => percent switch
     {
         100 => T("ساعات عادية", "Normal hours"),
-        125 => T("أول ساعتين إضافي باليوم", "First 2 overtime hours of a day"),
-        150 => T("إضافي من الساعة التالتة، أو شغل بالعطلة", "Overtime from the 3rd hour, or rest-day work"),
+        125 => T("أول ساعتين إضافي", "First 2 overtime hours"),
+        150 => T("إضافي بعد أول ساعتين، أو شغل بالعطلة", "Overtime after the first 2 hours, or rest-day work"),
         175 => T("أول ساعتين إضافي بالعطلة", "First 2 overtime hours on a rest day"),
-        _ => T("إضافي بالعطلة من الساعة التالتة", "Rest-day overtime from the 3rd hour"),
+        _ => T("إضافي بالعطلة، بعد أول ساعتين", "Rest-day overtime after the first 2 hours"),
     };
 
     public string LimitReason(ShiftPay s)
@@ -386,19 +412,21 @@ public class Store(IJSRuntime js)
             return T($"الإضافي ببلش بعد {hours} ساعات.", $"Overtime starts after {hours} hours.");
         return s.IsNight
             ? T("وردية ليل: الإضافي ببلش بعد 7 ساعات.", "Night shift: overtime starts after 7 hours.")
+            : s.Shift.Start.AddDays(1).DayOfWeek != State.RestDay ? T("في وردية ليل بهاليوم: الإضافي ببلش بعد 7 ساعات.", "There is a night shift this day: overtime starts after 7 hours.")
             : T("يوم قبل العطلة: الإضافي ببلش بعد 7 ساعات.", "Day before your rest: overtime starts after 7 hours.");
     }
 
     public string PartReason(PayPart p)
     {
+        if (p is { IsRest: true, Overtime: Overtime.None }) return T("شغل بوقت العطلة", "Work in your weekly rest");
         bool firstTwo = p.Percent is 125 or 175;
         string why = p.Overtime switch
         {
             Overtime.None => T("ساعات عادية", "Normal hours"),
             Overtime.Daily when firstTwo => T("إضافي، أول ساعتين", "Overtime, first 2 hours"),
-            Overtime.Daily => T("إضافي، من الساعة التالتة", "Overtime, from the 3rd hour"),
+            Overtime.Daily => T("إضافي، بعد أول ساعتين", "Overtime, after the first 2 hours"),
             _ when firstTwo => T("فوق 42 ساعة بالأسبوع، أول ساعتين", "Over 42 hours this week, first 2 hours"),
-            _ => T("فوق 42 ساعة بالأسبوع، من الساعة التالتة", "Over 42 hours this week, from the 3rd hour"),
+            _ => T("فوق 42 ساعة بالأسبوع، بعد أول ساعتين", "Over 42 hours this week, after the first 2"),
         };
         return p.IsRest ? why + T("، بوقت العطلة", ", in your weekly rest") : why;
     }

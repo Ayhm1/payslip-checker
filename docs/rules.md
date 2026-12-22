@@ -22,6 +22,7 @@ Tests named `KolZchut_*` copy the inputs and results of worked examples on these
 |---|---|
 | Income tax, monthly | 10% to 7,010; 14% to 10,060; 20% to 19,000; 31% to 25,100; 35% to 46,690; 47% to 60,130; then 50% |
 | Credit point | 242 a month. The app starts at 2.25 points |
+| Pension taken from the pay | 6% of normal pay without overtime, up to 13,769 ([Kol Zchut][E]). An agreement can give more |
 | Pension credit | 35% of the pension paid, counted up to 7% of a salary of up to 9,700 |
 | National insurance | 1.04% to 7,703, then 7% up to 51,910 |
 | Health insurance | 3.23% to 7,703, then 5.17% up to 51,910 |
@@ -40,7 +41,9 @@ The estimate looks at one month alone. Tax is really corrected over the year, an
 - Rest starts and ends at the same hours every week. The user sets both; the end starts at 36 hours, and a shorter rest shows a warning.
   The rest that was really taken is saved too, but does not change the pay. Real Shabbat entry times move, so Friday-evening pay can be off.
 - The rest day can be Friday, Saturday or Sunday, for workers of different faiths. The guides we read do not list the days.
-- A paid day off counts as one full day of the chosen week type. It is not priced.
+- A paid day off counts as one full day of the chosen week type. It is not priced. In a 5-day week with no short day chosen it counts as
+  the short one (7:36), so a day off never creates overtime by itself.
+- A shift that has not ended yet is a plan. It is shown apart and is not in the month total or the payslip check.
 
 ## Not covered
 
@@ -51,3 +54,4 @@ managers and others excluded from the law, travel, minimum wage, clock-change ni
 [B]: https://www.kolzchut.org.il/he/עבודה_במשמרת_לילה
 [C]: https://www.kolzchut.org.il/he/יום_עבודה_ושבוע_עבודה
 [D]: https://www.kolzchut.org.il/he/תגמול_עבור_העסקה_ביום_המנוחה
+[E]: https://www.kolzchut.org.il/he/חובת_ביטוח_פנסיוני_לעובדים

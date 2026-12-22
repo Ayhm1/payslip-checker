@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">كاشف الراتب</string>
-  <string name="widget_about">بلش وخلص نهارك وعطلتك بكبسة</string>
+  <string name="widget_about">بلش وخلص يومك وعطلتك بكبسة</string>
   <color name="work">#FFB52E</color>
   <color name="on_work">#1D1402</color>
   <color name="rest">#34C3B2</color>

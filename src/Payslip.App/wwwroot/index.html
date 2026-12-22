@@ -4,7 +4,12 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>كاشف الراتب</title>
+    <title>كاشف الراتب · Payslip Checker</title>
+    <meta name="description" content="سجّل وردياتك وشوف إذا القسيمة ناقصة · Track your shifts and check your payslip" />
+    <meta property="og:title" content="كاشف الراتب · Payslip Checker" />
+    <meta property="og:description" content="سجّل وردياتك وشوف إذا القسيمة ناقصة · Track your shifts and check your payslip" />
+    <meta property="og:url" content="https://ayhm1.github.io/payslip-checker/" />
+    <meta property="og:image" content="https://ayhm1.github.io/payslip-checker/icon-512.png" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef1f5" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1218" />
     <base href="./" />
@@ -28,12 +33,17 @@
     </div>
 
     <div id="blazor-error-ui">
-        صار خطأ غير متوقع.
-        <a href="." class="reload">حمّل من جديد</a>
+        صار خطأ · Something went wrong.
+        <a href="." class="reload">افتح من جديد · Reload</a>
         <span class="dismiss">🗙</span>
     </div>
     <script src="app.js"></script>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <noscript>التطبيق بده JavaScript · This app needs JavaScript.</noscript>
+    <script>
+        const failed = () => document.getElementById('blazor-error-ui').style.display = 'block';
+        if (!window.WebAssembly) failed();
+    </script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" onerror="failed()"></script>
     <script>if (!window.Android) navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
 </body>
 

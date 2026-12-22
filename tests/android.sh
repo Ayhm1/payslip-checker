@@ -23,20 +23,24 @@ adb install -r out/apk/$app-Signed.apk
 adb logcat -c
 # The emulator's own launcher is slow and its warnings cover the app.
 adb shell settings put global hide_error_dialogs 1
+# Only the phone itself may send the widget's taps, so the test needs its rights.
+adb root; adb wait-for-device
 open
-find_text 'أجر الساعة'; shot 1-first-start
-# The button is below the first screen.
-adb shell input swipe 500 1800 500 400; sleep 1
+find_text 'English'; shot 1-welcome
+tap 'عربي'; find_text 'أجر الساعة'; shot 1-hourly-pay
+tap 'يلا نبلش'; find_text 'بلش اليوم'
+# The settings tab, by its place, because other texts name it too. The button is at its end.
+adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
 tap 'حط كبسة'; sleep 3; shot 2-pin-widget
 tap 'Add' ; sleep 3; adb shell input keyevent HOME; sleep 3; shot 3-home
 
 widget shift; sleep 4; shot 4-widget-working
 adb shell am force-stop $app
 open
-find_text 'خلص نهاري'; shot 5-app-working
+find_text 'خلص اليوم'; shot 5-app-working
 for round in 1 2 3 4 5 6; do
   adb shell input keyevent HOME; widget shift; open; find_text 'بلش اليوم' > /dev/null
-  adb shell input keyevent HOME; widget shift; open; find_text 'خلص نهاري' > /dev/null
+  adb shell input keyevent HOME; widget shift; open; find_text 'خلص اليوم' > /dev/null
   echo "Round $round works"
 done
 adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
@@ -63,7 +67,6 @@ echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"
 tap 'سكّر الرسالة'; sleep 1
 adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5,'; sleep 2; find_text 'اشتغلت'; shot 12-day
 adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
-# The settings tab, by its place, because other texts name it too.
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
 tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
 tap '(?i:save)'; sleep 3; shot 14-saved

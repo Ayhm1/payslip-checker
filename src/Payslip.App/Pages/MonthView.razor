@@ -5,12 +5,14 @@
 @{
     var month = S.ResultFor(S.Month).ToList();
     decimal rate = S.State.RateOn(First.ToDateTime(default));
-    decimal gross = month.Sum(Pay);
-    // The legal employee share is 6% for most workers.
-    decimal pension = gross * .06m;
+    var worked = month.Where(Store.Worked).ToList();
+    decimal gross = worked.Sum(Pay), planned = month.Sum(Pay) - gross;
+    decimal pension = TaxRules.Pension(rate * worked.Sum(r => r.Parts.Where(p => p.Overtime == Overtime.None).Sum(p => p.Minutes)) / 60);
     var taken = TaxRules.Expected(gross, S.State.CreditPoints, pension);
-    int minutes = month.Sum(r => r.Parts.Sum(p => p.Minutes));
+    int minutes = worked.Sum(r => r.Parts.Sum(p => p.Minutes));
     var today = DateOnly.FromDateTime(DateTime.Today);
+    int daysOff = S.State.Entries.Count(e => e.IsDayOff && First <= e.Date && e.Date < First.AddMonths(1));
+    if (First != shown) (turn, shown) = (shown == default ? "" : First > shown ? "next" : "previous", First);
 }
 
 <ShiftClock @ref="clock" />
@@ -24,14 +26,22 @@
 <section class="card">
     <MonthPicker Month="S.Month" Moved="StateHasChanged" />
     <div class="sums">
-        <p><bdi dir="ltr" class="total">@Store.Money(gross)</bdi> <small>@S.T("قبل الضريبة", "before tax")</small></p>
+        <p><bdi dir="ltr" class="total">₪@gross.ToString("N0")</bdi> <small>@S.T("قبل الضريبة", "before tax")</small></p>
         @if (gross > 0)
         {
             <p><bdi dir="ltr" class="net">₪@((gross - pension - taken.IncomeTax - taken.NationalInsurance - taken.Health).ToString("N0"))</bdi> <small>@S.T("بالبنك تقريباً", "in the bank, about")</small></p>
         }
         <p><bdi dir="ltr" class="net">@Store.Clock(minutes)</bdi> <small>@S.T("ساعات", "hours")</small></p>
     </div>
-    <div class="calendar">
+    @if (planned > 0)
+    {
+        <p class="note">@S.T("ولسا جاي حسب اللي سجلته:", "Still ahead, from the days you saved:") <bdi dir="ltr">₪@planned.ToString("N0")</bdi></p>
+    }
+    @if (daysOff > 0)
+    {
+        <p class="note">@S.T($"بدون أجر الإجازات المدفوعة ({daysOff}).", $"Without the pay for paid days off ({daysOff}).")</p>
+    }
+    <div class="calendar @turn" @key="First">
         @foreach (var d in Enum.GetValues<DayOfWeek>())
         {
             <span aria-hidden="true">@S.ShortDay(d)</span>
@@ -47,32 +57,32 @@
             bool running = IsRunning(date);
             string resting = S.Rested(date) ? "resting" : "";
             bool off = S.State.Entries.Any(e => e.Date == date && e.IsDayOff);
-            <button type="button" @key="date" data-date="@date.ToString("yyyy-MM-dd")" class="@(running ? "running" : pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "") @resting @(date == today ? "today" : "")"
-                    aria-label="@CellLabel(date, pays, off, running)" @onclick="() => Open(date)">
+            <button type="button" @key="date" data-date="@date.ToString("yyyy-MM-dd")" class="@(running ? "running" : pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "") @(pays.Count > 0 && !pays.Any(Store.Worked) ? "ahead" : "") @resting @(date == today ? "today" : "")"
+                    aria-current="@(date == today ? "date" : null)" aria-label="@CellLabel(date, pays, off, running)" @onclick="() => Open(date)">
                 @date.Day
                 <small>@(running ? S.State.WorkingSince!.Value.ToString("HH:mm") : pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : resting != "" ? S.T("عطلة", "rest") : "")</small>
             </button>
         }
     </div>
-    <p class="legend"><b class="day"></b>@S.T("نهار", "Day") <b class="night"></b>@S.T("ليل", "Night") <b class="resting"></b>@S.T("عطلة", "Rest")</p>
-    <p class="hint">@S.T("امسك يوم فاضي: بيتسجل بنفس ساعات آخر وردية. اسحب وإنت ماسك: لأكتر من يوم. امسك يوم مسجل: بينمسح.", "Hold an empty day to save it with the hours of your last shift. Keep holding and drag for more days. Hold a saved day to delete it.")</p>
+    <p class="legend"><b class="day"></b>@S.T("وردية نهار", "Day shift") <b class="night"></b>@S.T("وردية ليل", "Night shift") <b class="resting"></b>@S.T("عطلة", "Rest")</p>
+    <p class="hint">@(S.State.Entries.All(e => e.IsDayOff) ? S.T("اشتغلت أيام قبل؟ اكبس على اليوم وحط ساعاته.", "Worked earlier days? Tap a day and enter its hours.") : S.T("امسك يوم فاضي: بيتسجل بنفس ساعات آخر وردية. اسحب وإنت ماسك: لأكتر من يوم. امسك يوم مسجل: بينمسح.", "Hold an empty day to save it with the hours of your last shift. Keep holding and drag for more days. Hold a saved day to delete it."))</p>
 </section>
 @if (FirstWeekGap() is { } gap)
 {
     <p class="ask">@gap</p>
 }
-@if (month.Count > 0)
+@if (worked.Count > 0)
 {
     <details class="card">
         <summary>@S.T("من وين إجا المبلغ؟", "Where the total comes from")</summary>
         <div class="receipt">
-            @foreach (var g in month.SelectMany(r => r.Parts).GroupBy(p => p.Percent).OrderBy(g => g.Key))
+            @foreach (var g in worked.SelectMany(r => r.Parts).GroupBy(p => p.Percent).OrderBy(g => g.Key))
             {
                 <div><span>@S.RateMeaning(g.Key)</span><bdi dir="ltr">@Store.Clock(g.Sum(p => p.Minutes)) × @g.Key%</bdi><bdi dir="ltr">@Store.Money(g.Sum(p => p.Money(rate)))</bdi></div>
             }
             <div class="sum"><span>@S.T("مجموع الشهر", "Month total")</span><bdi dir="ltr">@Store.Money(gross)</bdi></div>
         </div>
-        <p class="note">@S.T("المبلغ بالبنك تقريبي: بعد الضريبة والتأمين وتقاعد 6%.", "The bank amount is an estimate: after tax, insurance and 6% pension.")</p>
+        <p class="note">@S.T($"المبلغ بالبنك تقريبي، بنسب {TaxRules.Year}: بعد الضريبة والتأمين وتقاعد 6% من الأجر بدون الإضافي.", $"The bank amount is an estimate with {TaxRules.Year} rates: after tax, insurance and a pension of 6% of the pay without overtime.")</p>
     </details>
 }
 
@@ -86,7 +96,7 @@
         </div>
         @if (IsRunning(selected))
         {
-            <p class="ask">@S.T($"تسجلت البداية {S.State.WorkingSince:HH:mm}. لما تكبس «خلص نهاري» بتتسجل النهاية هون لحالها.", $"Start saved: {S.State.WorkingSince:HH:mm}. Tap \"End my day\" and the end is saved here by itself.")</p>
+            <p class="ask">@S.T($"تسجلت البداية {S.State.WorkingSince:HH:mm}. لما تكبس «خلص اليوم» بتتسجل النهاية هون لحالها.", $"Start saved: {S.State.WorkingSince:HH:mm}. Tap \"End my day\" and the end is saved here by itself.")</p>
         }
         @if (OnDay.Count > 1)
         {
@@ -97,7 +107,11 @@
                 }
             </div>
         }
-        @if (IsRunning(selected) && saved is null && !another)
+        @if (restForm)
+        {
+            @* One form at a time, so each has the only Save button. *@
+        }
+        else if (IsRunning(selected) && saved is null && !another)
         {
             <button type="button" class="plain" @onclick="AddAnother">@S.T("وردية تانية بنفس اليوم", "Another shift on this day")</button>
         }
@@ -120,6 +134,7 @@
                     <p class="@(length > 14 * 60 ? "error" : "")">
                         @S.T($"المدة {Store.Clock(length)} ساعة.", $"{Store.Clock(length)} hours.")
                         @(length > 14 * 60 ? S.T("طويلة. تأكد من الأوقات.", "That is long. Check the times.") : "")
+                        @(ClockChange(from, to) is var hours && hours != 0 ? S.T($"بهالليلة تغيّرت الساعة، فاشتغلت ساعة {(hours > 0 ? "زيادة" : "أقل")}. زبّط وقت النهاية.", $"The clocks changed this night, so you worked an hour {(hours > 0 ? "more" : "less")}. Adjust the end time.") : "")
                         @(to < from ? S.T($"بتخلص {S.DayName(selected.AddDays(1).DayOfWeek)}، وبتنحسب على {S.DayName(selected.DayOfWeek)}.", $"Ends on {S.DayName(selected.AddDays(1).DayOfWeek)} and counts for {S.DayName(selected.DayOfWeek)}.") : "")
                     </p>
                 }
@@ -154,10 +169,10 @@
             }
             @if (dayOff || start is not null && end is not null && start != end)
             {
-                <RepeatShift Day="selected" Pattern="new Entry { Start = start ?? default, End = end ?? default, BreakMinutes = draft.BreakMinutes, IsDayOff = dayOff }" Before="() => saved is null ? Task.FromResult(true) : Leave()" Done="Hide" />
+                <RepeatShift Day="selected" Pattern="new Entry { Start = start ?? default, End = end ?? default, BreakMinutes = draft.BreakMinutes, IsDayOff = dayOff }" Before="() => saved is null && !another && !Changed ? Task.FromResult(true) : Leave()" Done="Hide" />
             }
         }
-        <RestTimes Day="selected" Done="Hide" @ref="rests" />
+        <RestTimes Day="selected" Done="Hide" Before="Leave" Opened="v => restForm = v" @ref="rests" />
     }
 </dialog>
 
@@ -169,9 +184,11 @@
     ShiftClock? clock;
     RestTimes? rests;
     DateOnly selected;
-    bool open, dayOff, openedDayOff, another;
+    DateOnly shown;
+    string turn = "";
+    bool open, dayOff, openedDayOff, another, restForm;
     TimeOnly? start, end;
-    int openedBreak;
+    int openedBreak, opened;
     Entry draft = new();
     Entry? saved;
     string? error;
@@ -198,8 +215,11 @@
     {
         selected = date;
         open = true;
-        S.Say(null);
+        opened++;
+        restForm = false;
         Edit(OnDay.FirstOrDefault());
+        // A hold comes from app.js, and only taps redraw by themselves.
+        StateHasChanged();
         self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("app.openSheet", sheet, self);
     }
@@ -213,8 +233,10 @@
 
     async Task Hide()
     {
-        open = false;
+        // Emptied only after it slid away, unless another day was opened meanwhile.
+        int closing = opened;
         await JS.InvokeVoidAsync("app.closeSheet", sheet);
+        if (closing == opened) open = false;
         StateHasChanged();
     }
 
@@ -281,6 +303,13 @@
         (start, end, openedBreak) = (draft.Start, draft.End, draft.BreakMinutes);
     }
 
+    /// <summary>Hours that the clock change adds to a shift on this day, or takes from it.</summary>
+    int ClockChange(TimeOnly from, TimeOnly to)
+    {
+        DateTime begin = selected.ToDateTime(from), finish = selected.AddDays(to < from ? 1 : 0).ToDateTime(to);
+        return (int)(TimeZoneInfo.Local.GetUtcOffset(begin) - TimeZoneInfo.Local.GetUtcOffset(finish)).TotalHours;
+    }
+
     void AddAnother()
     {
         saved = null;
@@ -310,7 +339,7 @@
         error = null;
         if (!dayOff && (start is null || end is null || start == end))
         {
-            error = start is null || end is null ? S.T("ناقص وقت البداية أو النهاية.", "The start or end time is missing.") : S.T("وقت البداية والنهاية نفس الشي.", "The start and end times are the same.");
+            error = start is null || end is null ? S.T("حط وقت البداية ووقت النهاية.", "Enter both a start and an end time.") : S.T("البداية والنهاية نفس الوقت. غيّر واحد منهم.", "Start and end are the same. Change one.");
             return;
         }
         (draft.Start, draft.End) = (start ?? default, end ?? default);
@@ -335,5 +364,5 @@
     }
 
     string CellLabel(DateOnly date, List<ShiftPay> pays, bool off, bool running) =>
-        $"{S.DayName(date.DayOfWeek)} {date.Day}" + (running ? ", " + S.T("العدّاد شغال", "clock running") : "") + (pays.Count > 0 ? ", " + Store.Money(pays.Sum(Pay)) : off ? ", " + S.T("إجازة مدفوعة", "paid day off") : "") + (S.Rested(date) ? ", " + S.T("عطلة", "rest") : "");
+        $"{S.DayName(date.DayOfWeek)} {date.Day}" + (pays.Any(p => p.IsNight) ? ", " + S.T("وردية ليل", "night shift") : "") + (running ? ", " + S.T("العدّاد شغال", "clock running") : "") + (pays.Count > 0 ? ", " + Store.Money(pays.Sum(Pay)) : off ? ", " + S.T("إجازة مدفوعة", "paid day off") : "") + (S.Rested(date) ? ", " + S.T("عطلة", "rest") : "");
 }

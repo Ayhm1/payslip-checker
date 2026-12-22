@@ -26,7 +26,7 @@
             <p class="error" role="alert">@error</p>
         }
         <button type="button" class="main" @onclick="Save">@S.T("احفظ العطلة", "Save the rest")</button>
-        <button type="button" class="plain" @onclick="() => open = false">@S.T("إلغاء", "Cancel")</button>
+        <button type="button" class="plain" @onclick="Cancel">@S.T("إلغاء", "Cancel")</button>
         @if (shown is not null)
         {
             <button type="button" class="plain error" @onclick="Delete">@S.T("احذفها", "Delete")</button>
@@ -41,6 +41,12 @@
 @code {
     [Parameter] public DateOnly Day { get; set; }
     [Parameter] public EventCallback Done { get; set; }
+
+    /// <summary>Saves the day first. False when it still needs fixing.</summary>
+    [Parameter] public Func<Task<bool>> Before { get; set; } = () => Task.FromResult(true);
+
+    /// <summary>The rest form opened or closed.</summary>
+    [Parameter] public EventCallback<bool> Opened { get; set; }
 
     DateOnly day;
     bool open;
@@ -59,13 +65,21 @@
     }
 
     /// <summary>Opens a rest, or a new one between the shifts around this day. Unknown times stay empty.</summary>
-    void Open(Rest? saved, Rest? rest)
+    async Task Open(Rest? saved, Rest? rest)
     {
+        if (!await Before()) return;
         (shown, error, open) = (saved, null, true);
         var shifts = S.State.Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).ToList();
         from = rest?.From ?? shifts.Where(s => DateOnly.FromDateTime(s.Start) == Day).Select(s => (DateTime?)s.End).Max() ?? Day.ToDateTime(S.State.RestStart);
         to = rest?.To ?? shifts.Where(s => from < s.Start && s.Start <= from.Value.AddDays(3)).Select(s => (DateTime?)s.Start).Min();
         (openedFrom, openedTo) = (from, to);
+        await Opened.InvokeAsync(true);
+    }
+
+    Task Cancel()
+    {
+        open = false;
+        return Opened.InvokeAsync(false);
     }
 
     async Task Save()
@@ -99,7 +113,7 @@
 
     string? Problem()
     {
-        if (from is null || to is null) return S.T("ناقص وقت البداية أو النهاية.", "The start or end time is missing.");
+        if (from is null || to is null) return S.T("حط وقت البداية ووقت النهاية.", "Enter both a start and an end time.");
         if (to <= from) return S.T("النهاية لازم تكون بعد البداية.", "The end must be after the start.");
         if (to > from.Value.AddDays(7)) return S.T("أكتر من أسبوع. تأكد من التواريخ.", "That is over a week. Check the dates.");
         if (S.State.Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).FirstOrDefault(s => s.Start < to && from < s.End) is { } shift)
