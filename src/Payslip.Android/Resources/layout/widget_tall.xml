@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For two rows and more: the same parts as widget.xml, bigger and in the middle. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center"
+    android:background="@drawable/card" android:padding="12dp" android:layoutDirection="rtl">
+  <LinearLayout android:id="@+id/top" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <Chronometer android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1"
+        android:gravity="center" android:textColor="@color/ink" android:textSize="38sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="2" android:ellipsize="end" android:gravity="center" android:textColor="@color/muted" android:textSize="15sp" android:text="كاشف الراتب" />
+  </LinearLayout>
+  <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/shift" android:layout_width="92dp" android:layout_height="92dp"
+        android:gravity="center" android:background="@drawable/circle_full" android:textColor="@color/on_work" android:textSize="22sp" android:textStyle="bold" android:text="بلش" />
+    <TextView android:id="@+id/rest" android:layout_width="68dp" android:layout_height="68dp" android:layout_marginStart="16dp"
+        android:gravity="center" android:background="@drawable/circle_rest" android:textColor="@color/rest" android:textSize="15sp" android:textStyle="bold" android:text="عطلة" />
+  </LinearLayout>
+</LinearLayout>
