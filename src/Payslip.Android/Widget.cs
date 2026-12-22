@@ -37,7 +37,9 @@ public class Widget : AppWidgetProvider
 
     static string Text(Clock clock, string arabic, string english) => clock.English ? english : arabic;
 
-    public static void Draw(Context context)
+    public static void Draw(Context context) => AppWidgetManager.GetInstance(context)!.UpdateAppWidget(Component(context), View(context));
+
+    public static RemoteViews View(Context context)
     {
         var clock = new Clock(context);
         bool working = clock.WorkingSince is not null;
@@ -57,7 +59,7 @@ public class Widget : AppWidgetProvider
         view.SetOnClickPendingIntent(Resource.Id.shift, Tap(context, "shift"));
         view.SetOnClickPendingIntent(Resource.Id.rest, Tap(context, "rest"));
         view.SetOnClickPendingIntent(Resource.Id.top, PendingIntent.GetActivity(context, 0, new Intent(context, typeof(MainActivity)), PendingIntentFlags.Immutable));
-        AppWidgetManager.GetInstance(context)!.UpdateAppWidget(Component(context), view);
+        return view;
     }
 
     public static ComponentName Component(Context context) => new(context, Java.Lang.Class.FromType(typeof(Widget)));

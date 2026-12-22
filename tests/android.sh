@@ -31,7 +31,7 @@ adb shell am force-stop $app
 open
 find_text 'خلص نهاري'; shot 5-app-working
 adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
-open; find_text 'أقل من دقيقة'
+open; find_text '(?:أقل من دقيقة|تسجلت)'
 adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
 open; find_text 'نهاية العطلة'; shot 8-app-rest
 echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"

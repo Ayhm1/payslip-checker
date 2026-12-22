@@ -52,9 +52,10 @@ public class MainActivity : Activity
     {
         base.OnResume();
         web?.OnResume();
+        // The widget may have been used while the app was away.
+        web?.EvaluateJavascript("window.app?.backOnScreen?.()", null);
     }
 
-    // Tells the page it is hidden, so on return it reads what the widget recorded.
     protected override void OnPause()
     {
         web?.OnPause();
@@ -186,6 +187,11 @@ public class MainActivity : Activity
         public void Save(string name, string text) => app.RunOnUiThread(() => app.AskWhereToSave(name, text));
 
         [JavascriptInterface, Export("addWidget")]
-        public bool AddWidget() => AppWidgetManager.GetInstance(app)!.RequestPinAppWidget(Widget.Component(app), null, null);
+        public bool AddWidget()
+        {
+            var preview = new Bundle();
+            preview.PutParcelable(AppWidgetManager.ExtraAppwidgetPreview, Widget.View(app));
+            return AppWidgetManager.GetInstance(app)!.RequestPinAppWidget(Widget.Component(app), preview, null);
+        }
     }
 }

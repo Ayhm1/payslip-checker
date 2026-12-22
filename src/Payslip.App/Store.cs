@@ -149,15 +149,21 @@ public class Store(IJSRuntime js)
         return Save();
     }
 
+    bool readingWidget;
+
     /// <summary>Saves what was tapped on the home screen widget while the app was closed.</summary>
     public async Task ReadWidget()
     {
+        // Two calls at once would save the same tap twice.
+        if (readingWidget) return;
+        readingWidget = true;
         foreach (string tap in await js.InvokeAsync<string[]>("app.widgetTaps"))
         {
             var time = DateTime.Parse(tap[(tap.IndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
             await (tap.StartsWith("shift") ? ToggleShift(time) : ToggleRest(time));
             await js.InvokeVoidAsync("app.widgetTapSaved");
         }
+        readingWidget = false;
     }
 
     /// <summary>A day counts as rest when its noon falls inside a timed rest.</summary>

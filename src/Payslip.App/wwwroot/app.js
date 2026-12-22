@@ -151,7 +151,7 @@ window.app = {
     widgetTapSaved: () => window.Android.tapSaved(),
     showOnWidget: (working, resting, english) => window.Android?.show(working, resting, english),
     ready(home) {
-        document.addEventListener('visibilitychange', () => document.hidden || home.invokeMethodAsync('BackOnScreen'));
+        app.backOnScreen = () => home.invokeMethodAsync('BackOnScreen');
         // Typing replaces the old number instead of adding to it.
         document.addEventListener('focusin', e => e.target.type === 'number' && e.target.select());
         makeDraggable(bubble());
