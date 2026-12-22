@@ -15,7 +15,7 @@
             }
             @switch (tab)
             {
-                case 0: <MonthView GoToSettings="() => tab = 2" /> break;
+                case 0: <MonthView @key="S.WidgetReads" @ref="month" GoToSettings="() => Open(2)" /> break;
                 case 1: <PayslipView /> break;
                 default: <SettingsView GoToCalendar="() => tab = 0" /> break;
             }
@@ -24,13 +24,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّلني", "Install")</span>
         </button>
         <nav>
-            <button type="button" aria-current="@(tab == 0 ? "page" : null)" @onclick="() => tab = 0">
+            <button type="button" aria-current="@(tab == 0 ? "page" : null)" @onclick="() => Open(0)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5" /></svg>@S.T("الشهر", "Month")
             </button>
-            <button type="button" aria-current="@(tab == 1 ? "page" : null)" @onclick="() => tab = 1">
+            <button type="button" aria-current="@(tab == 1 ? "page" : null)" @onclick="() => Open(1)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>@S.T("تحليل", "Check")
             </button>
-            <button type="button" aria-current="@(tab == 2 ? "page" : null)" @onclick="() => tab = 2">
+            <button type="button" aria-current="@(tab == 2 ? "page" : null)" @onclick="() => Open(2)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>@S.T("شروطي", "My terms")
             </button>
         </nav>
@@ -39,6 +39,15 @@
 
 @code {
     int tab;
+    MonthView? month;
+
+    /// <summary>Leaving the calendar saves the open day, or stays if its times are wrong.</summary>
+    async Task Open(int next)
+    {
+        if (tab == 0 && next != 0 && month is not null && !await month.Leave()) return;
+        tab = next;
+    }
+
     bool loaded;
 
     protected override async Task OnInitializedAsync()

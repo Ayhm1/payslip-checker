@@ -29,7 +29,7 @@
         <p class="error" role="alert">@error</p>
     }
 </details>
-@if (added.Count > 0)
+@if (added.Count > 0 && S.UndoFrom == "repeat")
 {
     <p role="status">@S.T($"انضافوا: {added.Count}.", $"Added: {added.Count}.") <button type="button" class="plain" @onclick="Undo">@S.T("تراجع", "Undo")</button></p>
 }
@@ -39,6 +39,9 @@
 
     /// <summary>The hours to copy.</summary>
     [Parameter] public Entry Pattern { get; set; } = new();
+
+    /// <summary>Saves the open day first. False stops the repeat.</summary>
+    [Parameter] public Func<Task<bool>> Before { get; set; } = () => Task.FromResult(true);
 
     [Parameter] public EventCallback Done { get; set; }
 
@@ -70,19 +73,24 @@
     async Task Add()
     {
         error = null;
+        // The open day is saved by itself, so take the hours before it is opened again.
+        var pattern = Pattern;
+        if (!await Before()) return;
+        var before = S.State.Entries.ToList();
         added = Dates().Where(d => !Taken(d)).Select(d => new Entry
         {
-            Date = d, Start = Pattern.Start, End = Pattern.End, BreakMinutes = Pattern.BreakMinutes, IsDayOff = Pattern.IsDayOff,
+            Date = d, Start = pattern.Start, End = pattern.End, BreakMinutes = pattern.BreakMinutes, IsDayOff = pattern.IsDayOff, Planned = !pattern.IsDayOff,
         }).ToList();
         S.State.Entries.AddRange(added);
         try
         {
             await S.Save();
+            S.AllowUndo(before, "repeat");
             await Done.InvokeAsync();
         }
         catch (ArgumentException)
         {
-            S.State.Entries.RemoveAll(added.Contains);
+            S.State.Entries = before;
             added = [];
             error = S.T("في يوم وقته بيتداخل مع وردية مسجلة، أو الاستراحة أطول من الوردية. ما ضفنا إشي.", "One of the days overlaps a saved shift, or the break is longer than the shift. Nothing was added.");
         }
@@ -90,9 +98,8 @@
 
     async Task Undo()
     {
-        S.State.Entries.RemoveAll(added.Contains);
         added = [];
-        await S.Save();
+        await S.Undo();
         await Done.InvokeAsync();
     }
 }

@@ -21,7 +21,9 @@ public class MainActivity : Activity
 
     WebView? web;
     IValueCallback? chosen;
-    string backup = "";
+    // On disk, because Android may stop the app while the person chooses where to save.
+    string BackupFile => Path.Combine(CacheDir!.AbsolutePath, "backup.json");
+    string StateFile => Path.Combine(FilesDir!.AbsolutePath, "state.json");
 
     protected override void OnCreate(Bundle? state)
     {
@@ -83,7 +85,7 @@ public class MainActivity : Activity
 
     void AskWhereToSave(string name, string text)
     {
-        backup = text;
+        File.WriteAllText(BackupFile, text);
         StartActivityForResult(new Intent(Intent.ActionCreateDocument).AddCategory(Intent.CategoryOpenable)!
             .SetType("application/json")!.PutExtra(Intent.ExtraTitle, name)!, SaveFile);
     }
@@ -101,8 +103,10 @@ public class MainActivity : Activity
         {
             try
             {
-                using var writer = new StreamWriter(ContentResolver!.OpenOutputStream(target, "wt")!);
-                writer.Write(backup);
+                byte[] text = File.ReadAllBytes(BackupFile);
+                using (var file = ContentResolver!.OpenOutputStream(target, "wt")!) file.Write(text);
+                File.Delete(BackupFile);
+                Toast.MakeText(this, "انحفظت النسخة.", ToastLength.Short)!.Show();
             }
             catch (Exception e) when (e is IOException or Java.IO.IOException)
             {
@@ -182,6 +186,17 @@ public class MainActivity : Activity
 
         [JavascriptInterface, Export("show")]
         public void Show(string? working, string? resting, bool english) => new Clock(app).Show(Clock.Parse(working), Clock.Parse(resting), english);
+
+        [JavascriptInterface, Export("load")]
+        public string? Load() => File.Exists(app.StateFile) ? File.ReadAllText(app.StateFile) : null;
+
+        [JavascriptInterface, Export("store")]
+        public void Store(string json)
+        {
+            // Written beside the old file and then moved, so a crash never leaves half a file.
+            File.WriteAllText(app.StateFile + ".new", json);
+            File.Move(app.StateFile + ".new", app.StateFile, overwrite: true);
+        }
 
         [JavascriptInterface, Export("save")]
         public void Save(string name, string text) => app.RunOnUiThread(() => app.AskWhereToSave(name, text));

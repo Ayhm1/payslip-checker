@@ -36,7 +36,12 @@ else
 }
 @if (S.Notice is not null)
 {
-    <p class="notice" role="status">@S.Notice</p>
+    <p class="notice" role="status">@S.Notice
+        @if (S.UndoFrom == "clock")
+        {
+            <button type="button" class="plain" @onclick="Undo">@S.T("تراجع", "Undo")</button>
+        }
+    </p>
 }
 
 @code {
@@ -68,6 +73,7 @@ else
     {
         var day = DateOnly.FromDateTime(S.State.WorkingSince ?? DateTime.Now);
         await S.ToggleShift(DateTime.Now);
+        sure = false;
         pricedMinute = -1;
         live = null;
         await JS.InvokeVoidAsync("app.vibrate");
@@ -83,7 +89,7 @@ else
     RenderFragment Fix(DateTime start) =>
         @<div class="fix">
             <label>@S.T("بلشت الساعة", "Started at") <input type="time" value="@start.ToString("HH:mm")" @onchange="Move" /></label>
-            <button type="button" @onclick="Cancel">@S.T("إلغاء", "Cancel")</button>
+            <button type="button" @onclick="Cancel">@(sure ? S.T("متأكد؟", "Sure?") : S.T("إلغاء", "Cancel"))</button>
         </div>;
 
     async Task Move(ChangeEventArgs e)
@@ -93,8 +99,18 @@ else
         await S.MoveStart(time, DateTime.Now);
     }
 
+    bool sure;
+
+    async Task Undo()
+    {
+        await S.Undo();
+        await Changed.InvokeAsync(DateOnly.FromDateTime(DateTime.Now));
+    }
+
     Task Cancel()
     {
+        sure = !sure;
+        if (sure) return Task.CompletedTask;
         pricedMinute = -1;
         live = null;
         return S.CancelClock();

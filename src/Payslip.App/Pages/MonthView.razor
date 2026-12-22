@@ -103,13 +103,13 @@
     {
         <button type="button" class="main" @onclick="SaveDay">@(kind == Kind.Free ? S.T("شيل المسجل بهاليوم", "Remove this day's entry") : S.T("احفظ", "Save"))</button>
     }
-    @if (undo is not null)
+    @if (S.UndoFrom == "day")
     {
-        <p role="status">@S.T("انحفظ.", "Saved.") <button type="button" class="plain" @onclick="Undo">@S.T("تراجع", "Undo")</button></p>
+        <p role="status">@S.T($"انحفظ يوم {savedDay:d/M}.", $"Saved {savedDay:d/M}.") <button type="button" class="plain" @onclick="Undo">@S.T("تراجع", "Undo")</button></p>
     }
     @if (kind == Kind.PaidOff || kind == Kind.Work && start is not null && end is not null && start != end)
     {
-        <RepeatShift Day="selected" Pattern="new Entry { Start = start ?? default, End = end ?? default, BreakMinutes = draft.BreakMinutes, IsDayOff = kind == Kind.PaidOff }" Done="AfterRepeat" />
+        <RepeatShift Day="selected" Pattern="new Entry { Start = start ?? default, End = end ?? default, BreakMinutes = draft.BreakMinutes, IsDayOff = kind == Kind.PaidOff }" Before="() => saved is null ? Task.FromResult(true) : Leave()" Done="AfterRepeat" />
     }
     @if (saved is { IsDayOff: false } && kind == Kind.Work)
     {
@@ -148,7 +148,8 @@
 
     DateOnly selected;
     TimeOnly? start, end;
-    List<Entry>? undo;
+    DateOnly savedDay;
+    Kind openedKind;
     Entry draft = new();
     Entry? saved;
     Kind kind;
@@ -176,32 +177,35 @@
     async Task Select(DateOnly date)
     {
         // Changes that were not saved are saved before leaving the day, or kept on screen if they are wrong.
-        if (selected != default && date != selected && Changed)
+        if (selected != default && date != selected && !await Leave())
         {
-            await SaveDay();
-            if (error is not null) return;
+            S.Month = new(selected.Year, selected.Month, 1);
+            return;
         }
-        if (date != selected) undo = null;
         selected = date;
         Edit(OnDay.FirstOrDefault());
     }
 
-    /// <summary>True when the times on screen differ from what was opened.</summary>
-    bool Changed => kind == Kind.Work && (start != draft.Start || end != draft.End || draft.BreakMinutes != openedBreak);
+    /// <summary>Saves what was changed on screen. False when it is wrong and still needs fixing.</summary>
+    public async Task<bool> Leave()
+    {
+        if (Changed) await SaveDay();
+        return error is null;
+    }
+
+    /// <summary>True when the day on screen differs from what was opened.</summary>
+    bool Changed => kind != openedKind && (kind != Kind.Free || saved is not null) || kind == Kind.Work && (start != draft.Start || end != draft.End || draft.BreakMinutes != openedBreak);
 
     int openedBreak;
 
     void AfterRepeat()
     {
-        undo = null;
         Edit(OnDay.FirstOrDefault());
     }
 
     async Task Undo()
     {
-        S.State.Entries = undo!;
-        undo = null;
-        await S.Save();
+        await S.Undo();
         Edit(OnDay.FirstOrDefault());
     }
 
@@ -220,7 +224,7 @@
     {
         error = null;
         saved = entry;
-        kind = entry?.IsDayOff == true ? Kind.PaidOff : Kind.Work;
+        openedKind = kind = entry?.IsDayOff == true ? Kind.PaidOff : Kind.Work;
         var from = entry ?? S.State.Entries.Where(e => !e.IsDayOff && e.Date <= selected).MaxBy(e => e.Date) ?? new Entry();
         draft = new() { Date = selected, Start = from.Start, End = from.End, BreakMinutes = from.BreakMinutes };
         (start, end, openedBreak) = (draft.Start, draft.End, draft.BreakMinutes);
@@ -255,7 +259,8 @@
         try
         {
             await S.Save();
-            undo = before;
+            S.AllowUndo(before, "day");
+            savedDay = selected;
             Edit(kind == Kind.Free ? OnDay.FirstOrDefault() : draft);
         }
         catch (ArgumentException)

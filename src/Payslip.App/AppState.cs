@@ -11,6 +11,9 @@ public class Entry
     public int BreakMinutes { get; set; } = 30;
     public bool IsDayOff { get; set; }
 
+    /// <summary>Made by repeating another day, so the clock may replace it with the real times.</summary>
+    public bool Planned { get; set; }
+
     public Shift ToShift()
     {
         var start = Date.ToDateTime(Start);

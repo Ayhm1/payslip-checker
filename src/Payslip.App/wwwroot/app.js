@@ -146,6 +146,12 @@ function rows(items) {
 // window.Android exists only inside the Android app, see src/Payslip.Android.
 window.app = {
     isNative: () => !!window.Android,
+    // The Android app keeps its own copy, because the page's storage can reach the disk a few seconds late.
+    load: key => window.Android?.load() ?? localStorage.getItem(key),
+    store(key, json) {
+        window.Android?.store(json);
+        localStorage.setItem(key, json);
+    },
     addWidget: () => window.Android.addWidget(),
     widgetTaps: () => window.Android?.taps().split('\n').filter(Boolean) ?? [],
     widgetTapSaved: () => window.Android.tapSaved(),

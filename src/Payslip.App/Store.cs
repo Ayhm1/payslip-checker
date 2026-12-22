@@ -17,6 +17,22 @@ public class Store(IJSRuntime js)
     /// <summary>What the last tap on the clock did, in words.</summary>
     public string? Notice { get; set; }
 
+    /// <summary>The saved days before the last change, and the screen that made it. Only the last change can be undone.</summary>
+    List<Entry>? before;
+    public string? UndoFrom { get; private set; }
+
+    public void AllowUndo(List<Entry> entries, string from) => (before, UndoFrom) = (entries, from);
+
+    public Task Undo()
+    {
+        State.Entries = before!;
+        (before, UndoFrom, Notice) = (null, null, null);
+        return Save();
+    }
+
+    /// <summary>Goes up when the widget changed something, so an open day is opened again.</summary>
+    public int WidgetReads { get; private set; }
+
     /// <summary>Raised when something outside the current screen must redraw, such as the language.</summary>
     public event Action? Changed;
 
@@ -29,7 +45,7 @@ public class Store(IJSRuntime js)
 
     public async Task Load()
     {
-        var json = await js.InvokeAsync<string?>("localStorage.getItem", Key);
+        var json = await js.InvokeAsync<string?>("app.load", Key);
         if (json is null) return;
         try
         {
@@ -46,7 +62,7 @@ public class Store(IJSRuntime js)
     public async Task Save()
     {
         Result = State.Calculate();
-        await js.InvokeVoidAsync("localStorage.setItem", Key, Export());
+        await js.InvokeVoidAsync("app.store", Key, Export());
         await js.InvokeVoidAsync("app.showOnWidget", State.WorkingSince?.ToString("s"), State.RestingSince?.ToString("s"), State.English);
         Changed?.Invoke();
     }
@@ -78,16 +94,18 @@ public class Store(IJSRuntime js)
         {
             int pause = length < TimeSpan.FromHours(6) ? 0 : State.Entries.Where(e => !e.IsDayOff).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
             var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = pause };
-            var before = State.Entries.ToList();
+            var saved = State.Entries.ToList();
             State.Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
-            // A repeated shift is only a plan, so real times replace it. A short tap by mistake does not.
-            var planned = State.Entries.Where(e => !e.IsDayOff && e.ToShift() is var s && s.Start < now && start < s.End && length >= (s.End - s.Start) / 2).ToList();
+            // A repeated shift is only a plan, so the real times replace it.
+            var planned = State.Entries.Where(e => e.Planned && e.ToShift() is var s && s.Start < now && start < s.End).ToList();
             State.Entries.RemoveAll(planned.Contains);
             State.Entries.Add(entry);
             try
             {
                 await Save();
                 Notice = T($"تسجلت: {times}، مع استراحة {pause} دقيقة. إذا مش زابط عدّلها من يومها بالتقويم.", $"Saved: {times}, with a {pause}-minute break. Wrong? Change it on its day in the calendar.");
+                AllowUndo(saved, "clock");
+                if (length > TimeSpan.FromHours(14)) Notice += "\n" + T($"المدة {Clock((int)length.TotalMinutes)} ساعة. نسيت العدّاد شغال؟", $"That is {Clock((int)length.TotalMinutes)} hours. Was the clock left running?");
                 if (planned.Count > 0)
                 {
                     string old = string.Join(", ", planned.Select(e => T($"من {e.Start:HH:mm} لـ {e.End:HH:mm}", $"{e.Start:HH:mm}–{e.End:HH:mm}")));
@@ -97,7 +115,7 @@ public class Store(IJSRuntime js)
             }
             catch (ArgumentException)
             {
-                State.Entries = before;
+                State.Entries = saved;
                 Notice = T($"في وردية مسجلة بنفس الوقت ({times})، فما سجلنا هاي.", $"Another shift is already saved at that time ({times}), so this one was not.");
             }
         }
@@ -157,13 +175,21 @@ public class Store(IJSRuntime js)
         // Two calls at once would save the same tap twice.
         if (readingWidget) return;
         readingWidget = true;
-        foreach (string tap in await js.InvokeAsync<string[]>("app.widgetTaps"))
+        try
         {
-            var time = DateTime.Parse(tap[(tap.IndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
-            await (tap.StartsWith("shift") ? ToggleShift(time) : ToggleRest(time));
-            await js.InvokeVoidAsync("app.widgetTapSaved");
+            foreach (string tap in await js.InvokeAsync<string[]>("app.widgetTaps"))
+            {
+                var time = DateTime.Parse(tap[(tap.IndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+                await (tap.StartsWith("shift") ? ToggleShift(time) : ToggleRest(time));
+                await js.InvokeVoidAsync("app.widgetTapSaved");
+                WidgetReads++;
+            }
         }
-        readingWidget = false;
+        finally
+        {
+            readingWidget = false;
+            if (WidgetReads > 0) Changed?.Invoke();
+        }
     }
 
     /// <summary>A day counts as rest when its noon falls inside a timed rest.</summary>
@@ -203,6 +229,7 @@ public class Store(IJSRuntime js)
 
     public Task Clear()
     {
+        (before, UndoFrom) = (null, null);
         State = new AppState { English = State.English };
         return Save();
     }
@@ -215,6 +242,7 @@ public class Store(IJSRuntime js)
         loaded.MoveOldPayslip();
         var result = loaded.Calculate();
         State = loaded;
+        (before, UndoFrom) = (null, null);
         Result = result;
     }
 

@@ -34,6 +34,12 @@ adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
 open; find_text '(?:أقل من دقيقة|تسجلت)'
 adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
 open; find_text 'نهاية العطلة'; shot 8-app-rest
+# What was just saved must survive the app being killed at once.
+adb shell am force-stop $app; open; find_text 'نهاية العطلة'
+tap 'شروطي'; sleep 1; adb shell input swipe 500 1800 500 400; sleep 1
+tap 'احفظ نسخة'; sleep 3; shot 9-save-backup
+tap '(?i:save)'; sleep 3; shot 10-saved
+size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
 echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
 echo PASSED

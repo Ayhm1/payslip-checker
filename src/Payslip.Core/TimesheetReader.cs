@@ -47,7 +47,9 @@ public static partial class TimesheetReader
 
     static (DateOnly Date, int At)? FindDate(string line, DateOnly month)
     {
-        var m = DatePattern().Match(line);
+        var m = SlashPattern().Match(line);
+        var number = DayPattern().Match(line);
+        if (!m.Success && !number.Success) m = DotPattern().Match(line);
         int day, at = m.Index, monthNumber = month.Month, year = month.Year;
         if (m.Success)
         {
@@ -55,7 +57,7 @@ public static partial class TimesheetReader
             monthNumber = Number(m, "m");
             if (m.Groups["y"].Success) year = Number(m, "y") % 100 + 2000;
         }
-        else if (DayPattern().Match(line) is { Success: true } d) (day, at) = (Number(d, "d"), 0);
+        else if (number.Success) (day, at) = (Number(number, "d"), 0);
         else return null;
         return monthNumber is >= 1 and <= 12 && day >= 1 && day <= DateTime.DaysInMonth(year, monthNumber) ? (new DateOnly(year, monthNumber, day), at) : null;
     }
@@ -65,10 +67,13 @@ public static partial class TimesheetReader
     [GeneratedRegex(@"(?<![\d:])(?<h>[01]?\d|2[0-3]):(?<m>[0-5]\d)(?!\d)")]
     private static partial Regex TimePattern();
 
-    [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2})[/.-](?<m>0?[1-9]|1[0-2])(?:[/.-](?<y>20\d\d|\d\d))?(?!\d)")]
-    private static partial Regex DatePattern();
+    [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2})[/-](?<m>0?[1-9]|1[0-2])(?:[/-](?<y>20\d\d|\d\d))?(?!\d)")]
+    private static partial Regex SlashPattern();
 
-    // 10.30 is a date, 10.50 and 13.00 are hours.
+    // 8.5 is a number of hours, so a date with dots needs a two-digit month or a year.
+    [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2})\.(?:(?<m>0[1-9]|1[0-2])|(?<m>[1-9])(?=\.))(?:\.(?<y>20\d\d|\d\d))?(?!\d)")]
+    private static partial Regex DotPattern();
+
     [GeneratedRegex(@"(?<![\d./-])\d{1,2}\.\d{1,2}(?![\d./-])")]
     private static partial Regex DecimalPattern();
 
