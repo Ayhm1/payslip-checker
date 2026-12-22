@@ -1,0 +1,191 @@
+using Android.App;
+using Android.Appwidget;
+using Android.Content;
+using Android.Content.PM;
+using Android.OS;
+using Android.Provider;
+using Android.Views;
+using Android.Webkit;
+using Android.Widget;
+using Java.Interop;
+using AndroidUri = Android.Net.Uri;
+
+namespace Payslip.Android;
+
+/// <summary>Shows the web app from files inside the APK, and gives it what a web page cannot do: the widget, the camera, saving a file.</summary>
+[Activity(Name = "com.ayhm1.payslip.MainActivity", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode)]
+public class MainActivity : Activity
+{
+    const int ChooseFile = 1, SaveFile = 2;
+
+    WebView? web;
+    IValueCallback? chosen;
+    string backup = "";
+
+    protected override void OnCreate(Bundle? state)
+    {
+        base.OnCreate(state);
+        PhotoProvider.FileFor(this).Delete();
+
+        web = new WebView(this);
+        web.Settings.JavaScriptEnabled = true;
+        web.Settings.DomStorageEnabled = true;
+        web.SetWebViewClient(new Site(this));
+        web.SetWebChromeClient(new Chooser(this));
+        web.AddJavascriptInterface(new Bridge(this), "Android");
+
+        // New Android versions draw under the system bars, so each bar gets a strip in the right color.
+        View top = new(this), bottom = new(this);
+        top.SetBackgroundResource(Resource.Color.vest);
+        bottom.SetBackgroundResource(Resource.Color.page);
+        var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        page.AddView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0));
+        page.AddView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+        page.AddView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0));
+        if (OperatingSystem.IsAndroidVersionAtLeast(35)) page.SetOnApplyWindowInsetsListener(new Bars(top, bottom));
+        SetContentView(page);
+        web.LoadUrl(Site.Home);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        web?.OnResume();
+    }
+
+    // Tells the page it is hidden, so on return it reads what the widget recorded.
+    protected override void OnPause()
+    {
+        web?.OnPause();
+        base.OnPause();
+    }
+
+    void Choose(IValueCallback? callback, string[] types)
+    {
+        chosen?.OnReceiveValue(null);
+        chosen = callback;
+        var pick = new Intent(Intent.ActionGetContent).AddCategory(Intent.CategoryOpenable)!.SetType("*/*")!;
+        bool photo = types.Any(t => t.StartsWith("image/"));
+        if (photo) pick.PutExtra(Intent.ExtraMimeTypes, types);
+        var choice = Intent.CreateChooser(pick, (string?)null)!;
+        if (photo)
+        {
+            PhotoProvider.FileFor(this).Delete();
+            var camera = new Intent(MediaStore.ActionImageCapture).PutExtra(MediaStore.ExtraOutput, PhotoProvider.Address)!
+                .AddFlags(ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantReadUriPermission)!;
+            camera.ClipData = ClipData.NewRawUri("", PhotoProvider.Address);
+            choice.PutExtra(Intent.ExtraInitialIntents, new IParcelable[] { camera });
+        }
+        StartActivityForResult(choice, ChooseFile);
+    }
+
+    void AskWhereToSave(string name, string text)
+    {
+        backup = text;
+        StartActivityForResult(new Intent(Intent.ActionCreateDocument).AddCategory(Intent.CategoryOpenable)!
+            .SetType("application/json")!.PutExtra(Intent.ExtraTitle, name)!, SaveFile);
+    }
+
+    protected override void OnActivityResult(int request, Result result, Intent? data)
+    {
+        base.OnActivityResult(request, result, data);
+        if (request == ChooseFile)
+        {
+            var file = result != Result.Ok ? null : data?.Data ?? (PhotoProvider.FileFor(this).Length() > 0 ? PhotoProvider.Address : null);
+            chosen?.OnReceiveValue(file is null ? null : new[] { file });
+            chosen = null;
+        }
+        else if (request == SaveFile && result == Result.Ok && data?.Data is { } target)
+        {
+            try
+            {
+                using var writer = new StreamWriter(ContentResolver!.OpenOutputStream(target, "wt")!);
+                writer.Write(backup);
+            }
+            catch (Exception e) when (e is IOException or Java.IO.IOException)
+            {
+                Toast.MakeText(this, "ما انحفظت النسخة. جرب مكان تاني.", ToastLength.Long)!.Show();
+            }
+        }
+    }
+
+    /// <summary>Answers every request of the page from the APK. Nothing goes to the network.</summary>
+    class Site(MainActivity app) : WebViewClient
+    {
+        const string Host = "appassets.androidplatform.net";
+        public const string Home = $"https://{Host}/";
+
+        static readonly Dictionary<string, string> Types = new()
+        {
+            [".html"] = "text/html", [".js"] = "text/javascript", [".mjs"] = "text/javascript", [".css"] = "text/css",
+            [".json"] = "application/json", [".webmanifest"] = "application/json", [".wasm"] = "application/wasm",
+            [".woff2"] = "font/woff2", [".png"] = "image/png",
+        };
+
+        public override WebResourceResponse? ShouldInterceptRequest(WebView? view, IWebResourceRequest? request)
+        {
+            string path = request?.Url?.Host == Host ? request.Url.Path!.TrimStart('/') : "missing";
+            if (path == "") path = "index.html";
+            // Android's packager drops folders that start with "_".
+            path = path.Replace("_framework/", "framework/");
+            try
+            {
+                return new WebResourceResponse(Types.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream"), "utf-8", app.Assets!.Open("web/" + path));
+            }
+            catch (Exception e) when (e is IOException or Java.IO.IOException)
+            {
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new Dictionary<string, string>(), new MemoryStream());
+            }
+        }
+
+        public override bool ShouldOverrideUrlLoading(WebView? view, IWebResourceRequest? request) => request?.Url?.Host != Host;
+    }
+
+    class Chooser(MainActivity app) : WebChromeClient
+    {
+        public override bool OnShowFileChooser(WebView? view, IValueCallback? callback, FileChooserParams? options)
+        {
+            app.Choose(callback, options?.GetAcceptTypes() ?? []);
+            return true;
+        }
+    }
+
+    class Bars(View top, View bottom) : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        public WindowInsets OnApplyWindowInsets(View view, WindowInsets insets)
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return insets;
+            var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() | WindowInsets.Type.Ime());
+            Resize(top, bars.Top);
+            Resize(bottom, bars.Bottom);
+            view.SetPadding(bars.Left, 0, bars.Right, 0);
+            return WindowInsets.Consumed;
+        }
+
+        static void Resize(View strip, int height)
+        {
+            strip.LayoutParameters!.Height = height;
+            strip.RequestLayout();
+        }
+    }
+
+    /// <summary>What app.js can call, on a background thread.</summary>
+    class Bridge(MainActivity app) : Java.Lang.Object
+    {
+        [JavascriptInterface, Export("taps")]
+        public string Taps() => string.Join('\n', new Clock(app).Taps);
+
+        [JavascriptInterface, Export("tapSaved")]
+        public void TapSaved() => new Clock(app).TapSaved();
+
+        [JavascriptInterface, Export("show")]
+        public void Show(string? working, string? resting, bool english) => new Clock(app).Show(Clock.Parse(working), Clock.Parse(resting), english);
+
+        [JavascriptInterface, Export("save")]
+        public void Save(string name, string text) => app.RunOnUiThread(() => app.AskWhereToSave(name, text));
+
+        [JavascriptInterface, Export("addWidget")]
+        public bool AddWidget() => AppWidgetManager.GetInstance(app)!.RequestPinAppWidget(Widget.Component(app), null, null);
+    }
+}

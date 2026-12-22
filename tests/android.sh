@@ -1,0 +1,39 @@
+#!/bin/bash
+# Installs the APK on a running emulator and uses it: first start, widget taps with the app closed, then the app again.
+set -e
+mkdir -p out/shots
+app=com.ayhm1.payslip
+shot() { adb exec-out screencap -p > "out/shots/$1.png"; }
+screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml; }
+# Waits for a text on the screen, then prints its middle point.
+find_text() {
+  for _ in $(seq 20); do
+    at=$(screen | grep -oP "(text|content-desc)=\"[^\"]*$1[^\"]*\".*?bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ')
+    if [ -n "$at" ]; then echo "$at" | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; return; fi
+    sleep 2
+  done
+  shot "missing-$RANDOM"; echo "Not on screen: $1" >&2; screen >&2; adb logcat -d -t 200 >&2; return 1
+}
+tap() { adb shell input tap $(find_text "$1"); }
+# The same broadcast that the widget's buttons send.
+widget() { adb shell am broadcast -n $app/$app.Widget -a "$app.TAP_$1" > /dev/null; sleep 1; }
+open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
+
+adb install -r out/apk/$app-Signed.apk
+adb logcat -c
+open
+find_text 'أجر الساعة'; shot 1-first-start
+tap 'حط كبسة'; sleep 3; shot 2-pin-widget
+tap 'Add' ; sleep 3; adb shell input keyevent HOME; sleep 3; shot 3-home
+
+widget shift; sleep 4; shot 4-widget-working
+adb shell am force-stop $app
+open
+find_text 'خلص نهاري'; shot 5-app-working
+adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
+open; find_text 'أقل من دقيقة'
+adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
+open; find_text 'نهاية العطلة'; shot 8-app-rest
+echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
+adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
+echo PASSED

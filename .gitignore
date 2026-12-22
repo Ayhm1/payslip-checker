@@ -480,3 +480,8 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Android build
+/out/
+/src/Payslip.Android/Assets/web/
+*.keystore

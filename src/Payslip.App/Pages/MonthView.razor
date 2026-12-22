@@ -2,13 +2,21 @@
 
 @{
     var month = S.ResultFor(S.Month).ToList();
+    decimal gross = month.Sum(Pay);
+    // The legal employee share is 6% for most workers.
+    decimal pension = gross * .06m;
+    var taken = TaxRules.Expected(gross, S.State.CreditPoints, pension);
     int minutes = month.Sum(r => r.Parts.Sum(p => p.Minutes));
 }
 
 <div class="hero">
     <MonthPicker Moved="ShowMonth" />
-    <p class="total"><bdi dir="ltr">@Store.Money(month.Sum(Pay))</bdi></p>
+    <p class="total"><bdi dir="ltr">@Store.Money(gross)</bdi></p>
     <p>@S.T($"الورديات: {month.Count}، الساعات: {Store.Clock(minutes)}. قبل الضريبة.", $"Shifts: {month.Count}. Hours: {Store.Clock(minutes)}. Before tax.")</p>
+    @if (gross > 0)
+    {
+        <p>@S.T("بالبنك تقريباً", "In the bank, about") <b><bdi dir="ltr">₪@((gross - pension - taken.IncomeTax - taken.NationalInsurance - taken.Health).ToString("N0"))</bdi></b> @S.T("بعد الضريبة والتأمين وتقاعد 6%.", "after tax, insurance and 6% pension.")</p>
+    }
     <ShiftClock Changed="OpenDay" />
 </div>
 
@@ -35,7 +43,7 @@
         <button type="button" class="@(pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "")"
                 aria-pressed="@(date == selected ? "true" : "false")" aria-label="@CellLabel(date, pays, off)" @onclick="() => Select(date)">
             @date.Day
-            <small>@(pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : "")</small>
+            <small>@(pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : S.Rested(date) ? S.T("عطلة", "rest") : "")</small>
         </button>
     }
 </div>
@@ -62,7 +70,7 @@
         <div class="times">
             <label>@S.T("من", "From") <InputDate Type="InputDateType.Time" @bind-Value="draft.Start" /></label>
             <label>@S.T("لـ", "To") <InputDate Type="InputDateType.Time" @bind-Value="draft.End" /></label>
-            <label>@S.T("استراحة", "Break") <InputNumber @bind-Value="draft.BreakMinutes" min="0" inputmode="numeric" /></label>
+            <label>@S.T("استراحة", "Break") <NumberBox Value="draft.BreakMinutes" ValueChanged="v => draft.BreakMinutes = (int)v" step="1" inputmode="numeric" /></label>
         </div>
         @if (draft.End <= draft.Start)
         {
@@ -85,6 +93,10 @@
     {
         <button type="button" class="main" @onclick="SaveDay">@(kind == Kind.Free ? S.T("شيل المسجل بهاليوم", "Remove this day's entry") : S.T("احفظ", "Save"))</button>
     }
+    @if (kind != Kind.Free)
+    {
+        <RepeatShift Day="selected" Pattern="new Entry { Start = draft.Start, End = draft.End, BreakMinutes = draft.BreakMinutes, IsDayOff = kind == Kind.PaidOff }" Done="() => Edit(OnDay.FirstOrDefault())" />
+    }
     @if (saved is { IsDayOff: false } && kind == Kind.Work)
     {
         var pay = month.FirstOrDefault(r => r.Shift == saved.ToShift());
@@ -102,6 +114,18 @@
         <button type="button" class="plain" @onclick="AddAnother">@S.T("وردية تانية بنفس اليوم", "Another shift on this day")</button>
     }
 </section>
+
+@if (month.Count > 0)
+{
+    <h2>@S.T("من وين إجا المبلغ؟", "Where the total comes from")</h2>
+    <div class="receipt">
+        @foreach (var g in month.SelectMany(r => r.Parts).GroupBy(p => p.Percent).OrderBy(g => g.Key))
+        {
+            <div><span>@S.RateMeaning(g.Key)</span><bdi dir="ltr">@Store.Clock(g.Sum(p => p.Minutes)) × @g.Key%</bdi><bdi dir="ltr">@Store.Money(g.Sum(p => p.Money(S.State.AgreedRate)))</bdi></div>
+        }
+        <div class="sum"><span>@S.T("مجموع الشهر", "Month total")</span><bdi dir="ltr">@Store.Money(gross)</bdi></div>
+    </div>
+}
 
 @code {
     enum Kind { Work, Free, PaidOff }

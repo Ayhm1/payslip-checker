@@ -1,4 +1,3 @@
-@using System.Globalization
 @inject Store S
 @inject IJSRuntime JS
 @implements IDisposable
@@ -71,7 +70,7 @@
                 <th scope="row"><bdi dir="ltr">@p%</bdi><small>@S.RateMeaning(p)</small></th>
                 <td>@((line?.OwedHours ?? 0).ToString("0.##"))</td>
                 <td>
-                    <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" value="@Text(slip.Hours[p])" @onchange="e => Set(v => slip.Hours[p] = v, e.Value)" />
+                    <NumberBox aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" Value="slip.Hours[p]" ValueChanged="v => Set(x => slip.Hours[p] = x, v)" />
                     @if (filled && month.Count > 0 && gap != 0)
                     {
                         <small class="@(gap > 0 ? "error" : "")">@(gap > 0 ? S.T($"ناقص {gap:0.##}", $"{gap:0.##} short") : S.T($"زيادة {-gap:0.##}", $"{-gap:0.##} extra"))</small>
@@ -85,9 +84,9 @@
 <h2>@S.T("لوين راحت المصاري؟", "Where did the money go?")</h2>
 <div class="pair">
     <label>@S.T("المجموع قبل الخصم (ברוטו)", "Before deductions (ברוטו)")
-        <input type="number" min="0" step="0.01" inputmode="decimal" value="@Text(slip.Gross)" @onchange="e => Set(v => slip.Gross = v, e.Value)" /></label>
+        <NumberBox Value="slip.Gross" ValueChanged="v => Set(x => slip.Gross = x, v)" /></label>
     <label>@S.T("نزل بالبنك (נטו)", "Paid to the bank (נטו)")
-        <input type="number" min="0" step="0.01" inputmode="decimal" value="@Text(slip.Net)" @onchange="e => Set(v => slip.Net = v, e.Value)" /></label>
+        <NumberBox Value="slip.Net" ValueChanged="v => Set(x => slip.Net = x, v)" /></label>
 </div>
 @if (slip.Gross > 0)
 {
@@ -119,10 +118,10 @@
 <details>
     <summary>@S.T("تفاصيل زيادة", "More details")</summary>
     <label>@S.T("نقاط الزيكوي (נקודות זיכוי). رجال 2.25، نساء 2.75، وفي زيادة للأولاد.", "Credit points (נקודות זיכוי). Men 2.25, women 2.75, more with children.")
-        <InputNumber @bind-Value="S.State.CreditPoints" @bind-Value:after="S.Save" min="0" step="0.25" inputmode="decimal" />
+        <NumberBox Value="S.State.CreditPoints" ValueChanged="v => Set(x => S.State.CreditPoints = x, v)" step="0.25" />
     </label>
     <label>@S.T("أجر الساعة بالقسيمة، إذا مختلف عن الاتفاق", "Hourly pay on the payslip, if different")
-        <InputNumber @bind-Value="slip.Rate" @bind-Value:after="S.Save" min="0" step="0.01" inputmode="decimal" />
+        <NumberBox Value="slip.Rate" ValueChanged="v => Set(x => slip.Rate = x, v)" />
     </label>
 </details>
 <p class="note">@S.T($"الصورة بتنقرأ على تلفونك وما بتطلع منه. حساب تقريبي للقطاع الخاص والأجر بالساعة، ونسب الخصم لسنة {TaxRules.Year}. مش استشارة قانونية أو ضريبية. مصاري الإجازات مش داخلة.", $"The photo is read on your phone and never leaves it. An estimate for hourly private-sector workers, with {TaxRules.Year} deduction rates. Not legal or tax advice. Pay for days off is not included.")</p>
@@ -137,12 +136,9 @@
     bool needsPassword;
     string? password, message;
 
-    static string Text(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-
-    Task Set(Action<decimal> change, object? value)
+    Task Set(Action<decimal> change, decimal value)
     {
-        decimal.TryParse(value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number);
-        change(Math.Max(0, number));
+        change(value);
         return S.Save();
     }
 
@@ -151,7 +147,7 @@
             <th scope="row">@name <span lang="he">@hebrew</span><small>@why</small></th>
             <td>@(expected?.ToString("N0") ?? "–")</td>
             <td>
-                <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="@name" value="@Text(actual)" @onchange="e => Set(change, e.Value)" />
+                <NumberBox aria-label="@name" Value="actual" ValueChanged="v => Set(change, v)" />
                 @if (expected is { } should && actual > 0)
                 {
                     // Small gaps are normal: benefits and yearly corrections change the taxable sum.

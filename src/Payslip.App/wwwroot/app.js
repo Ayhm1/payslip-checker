@@ -1,4 +1,6 @@
 // Browser features Blazor cannot reach by itself.
+const apk = 'https://github.com/Ayhm1/payslip-checker/releases/latest/download/payslip.apk';
+const onAndroid = /Android/.test(navigator.userAgent), installed = matchMedia('(display-mode: standalone)').matches;
 let installPrompt;
 addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
@@ -15,7 +17,7 @@ const bubble = () => document.getElementById('install');
 function showBubble() {
     const el = bubble();
     if (!el) return;
-    el.hidden = !installPrompt;
+    el.hidden = window.Android || installed || !(onAndroid || installPrompt);
     if (!el.hidden) setTimeout(() => el.classList.add('tucked'), 6000);
 }
 
@@ -141,8 +143,17 @@ function rows(items) {
     return found.sort((a, b) => b.y - a.y).map(r => r.items.sort((a, b) => b.x - a.x).map(i => i.text).join(' '));
 }
 
+// window.Android exists only inside the Android app, see src/Payslip.Android.
 window.app = {
-    ready() {
+    isNative: () => !!window.Android,
+    addWidget: () => window.Android.addWidget(),
+    widgetTaps: () => window.Android?.taps().split('\n').filter(Boolean) ?? [],
+    widgetTapSaved: () => window.Android.tapSaved(),
+    showOnWidget: (working, resting, english) => window.Android?.show(working, resting, english),
+    ready(home) {
+        document.addEventListener('visibilitychange', () => document.hidden || home.invokeMethodAsync('BackOnScreen'));
+        // Typing replaces the old number instead of adding to it.
+        document.addEventListener('focusin', e => e.target.type === 'number' && e.target.select());
         makeDraggable(bubble());
         showBubble();
     },
@@ -153,7 +164,11 @@ window.app = {
         navigator.vibrate?.(40);
     },
     async install() {
-        if (matchMedia('(display-mode: standalone)').matches) return 'installed';
+        if (installed) return 'installed';
+        if (onAndroid) {
+            location.href = apk;
+            return 'apk';
+        }
         if (!installPrompt) return 'manual';
         installPrompt.prompt();
         const { outcome } = await installPrompt.userChoice;
@@ -162,6 +177,7 @@ window.app = {
         return outcome === 'accepted' ? 'installed' : 'dismissed';
     },
     download(name, text) {
+        if (window.Android) return window.Android.save(name, text);
         const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
         const link = Object.assign(document.createElement('a'), { href: url, download: name });
         link.click();

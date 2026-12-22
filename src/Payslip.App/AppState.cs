@@ -19,6 +19,9 @@ public class Entry
     }
 }
 
+/// <summary>A weekly rest timed with the clock.</summary>
+public record Rest(DateTime From, DateTime To);
+
 /// <summary>What one month's payslip says.</summary>
 public class Slip
 {
@@ -51,6 +54,7 @@ public class AppState
     public DateTime? WorkingSince { get; set; }
     public DateTime? RestingSince { get; set; }
 
+    public List<Rest> Rests { get; set; } = [];
     public List<Entry> Entries { get; set; } = [];
     public Dictionary<string, Slip> Slips { get; set; } = [];
 

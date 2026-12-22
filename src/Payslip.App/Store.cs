@@ -45,6 +45,7 @@ public class Store(IJSRuntime js)
     {
         Result = State.Calculate();
         await js.InvokeVoidAsync("localStorage.setItem", Key, Export());
+        await js.InvokeVoidAsync("app.showOnWidget", State.WorkingSince?.ToString("s"), State.RestingSince?.ToString("s"), State.English);
         Changed?.Invoke();
     }
 
@@ -55,8 +56,7 @@ public class Store(IJSRuntime js)
         if (State.WorkingSince is not { } start)
         {
             State.WorkingSince = now;
-            State.RestingSince = null;
-            Notice = null;
+            Notice = EndRest(now);
             await Save();
             return;
         }
@@ -98,13 +98,9 @@ public class Store(IJSRuntime js)
     public Task ToggleRest(DateTime now)
     {
         now = Minute(now);
-        if (State.RestingSince is { } start)
+        if (State.RestingSince is not null)
         {
-            State.RestingSince = null;
-            int minutes = (int)(now - start).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
-            Notice = missing > 0
-                ? T($"ارتحت {Clock(minutes)} ساعة. القانون بيعطيك 36 ورا بعض، يعني ناقصك {Clock(missing)}.", $"You rested {Clock(minutes)} hours. The law gives 36 in a row, so {Clock(missing)} are missing.")
-                : T($"ارتحت {Clock(minutes)} ساعة. تمام، القانون بيعطيك 36.", $"You rested {Clock(minutes)} hours. Good, the law gives 36.");
+            Notice = EndRest(now);
         }
         else if (State.WorkingSince is null)
         {
@@ -113,6 +109,52 @@ public class Store(IJSRuntime js)
         }
         else Notice = T("خلص نهارك أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
         return Save();
+    }
+
+    string? EndRest(DateTime now)
+    {
+        if (State.RestingSince is not { } start) return null;
+        State.RestingSince = null;
+        int minutes = (int)(now - start).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
+        if (minutes < 1) return null;
+        State.Rests.Add(new(start, now));
+        return missing > 0
+            ? T($"ارتحت {Clock(minutes)} ساعة. القانون بيعطيك 36 ورا بعض، يعني ناقصك {Clock(missing)}.", $"You rested {Clock(minutes)} hours. The law gives 36 in a row, so {Clock(missing)} are missing.")
+            : T($"ارتحت {Clock(minutes)} ساعة. تمام، القانون بيعطيك 36.", $"You rested {Clock(minutes)} hours. Good, the law gives 36.");
+    }
+
+    /// <summary>For someone who forgot to tap on time: moves the start of the running clock.</summary>
+    public Task MoveStart(TimeOnly time, DateTime now)
+    {
+        DateTime Moved(DateTime start) => start.Date + time.ToTimeSpan() is var moved && moved > now ? moved.AddDays(-1) : moved;
+        if (State.WorkingSince is { } work) State.WorkingSince = Moved(work);
+        else if (State.RestingSince is { } rest) State.RestingSince = Moved(rest);
+        return Save();
+    }
+
+    public Task CancelClock()
+    {
+        State.WorkingSince = State.RestingSince = null;
+        Notice = null;
+        return Save();
+    }
+
+    /// <summary>Saves what was tapped on the home screen widget while the app was closed.</summary>
+    public async Task ReadWidget()
+    {
+        foreach (string tap in await js.InvokeAsync<string[]>("app.widgetTaps"))
+        {
+            var time = DateTime.Parse(tap[(tap.IndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+            await (tap.StartsWith("shift") ? ToggleShift(time) : ToggleRest(time));
+            await js.InvokeVoidAsync("app.widgetTapSaved");
+        }
+    }
+
+    /// <summary>A day counts as rest when its noon falls inside a timed rest.</summary>
+    public bool Rested(DateOnly date)
+    {
+        var noon = date.ToDateTime(new(12, 0));
+        return State.Rests.Any(r => r.From <= noon && noon < r.To) || State.RestingSince <= noon && noon < DateTime.Now;
     }
 
     /// <summary>What the running shift is worth so far, before any break. Null in its first minute.</summary>
@@ -152,7 +194,7 @@ public class Store(IJSRuntime js)
     void Use(string json)
     {
         var loaded = JsonSerializer.Deserialize<AppState>(json) ?? throw new JsonException();
-        if (loaded.Entries is null || loaded.Slips is null) throw new JsonException();
+        if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null) throw new JsonException();
         loaded.MoveOldPayslip();
         var result = loaded.Calculate();
         State = loaded;

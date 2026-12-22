@@ -1,0 +1,17 @@
+@using System.Globalization
+@* A number field that shows zero as a faint hint, so there is nothing to delete before typing. *@
+
+<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" @attributes="Rest"
+       value="@(Value == 0 ? "" : Value.ToString("0.##", CultureInfo.InvariantCulture))" @onchange="Change" />
+
+@code {
+    [Parameter] public decimal Value { get; set; }
+    [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Rest { get; set; }
+
+    Task Change(ChangeEventArgs e)
+    {
+        decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number);
+        return ValueChanged.InvokeAsync(Math.Clamp(number, 0, 1_000_000));
+    }
+}

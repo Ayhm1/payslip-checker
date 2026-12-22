@@ -54,11 +54,23 @@
             else if (address.EndsWith("?do=rest")) await S.ToggleRest(DateTime.Now);
             await JS.InvokeVoidAsync("app.vibrate");
         }
-        else if (S.State.AgreedRate <= 0) tab = 2;
+        await S.ReadWidget();
+        if (S.State.AgreedRate <= 0) tab = 2;
         loaded = true;
         StateHasChanged();
-        await JS.InvokeVoidAsync("app.ready");
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("app.ready", self);
     }
 
-    public void Dispose() => S.Changed -= StateHasChanged;
+    DotNetObjectReference<Home>? self;
+
+    /// <summary>The app came back to the screen, so the widget may have been used meanwhile.</summary>
+    [JSInvokable]
+    public Task BackOnScreen() => S.ReadWidget();
+
+    public void Dispose()
+    {
+        S.Changed -= StateHasChanged;
+        self?.Dispose();
+    }
 }

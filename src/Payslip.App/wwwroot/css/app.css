@@ -127,3 +127,13 @@ nav [aria-current] svg { stroke-width: 2.4; }
 #install.tucked span { display: none; }
 #install svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { #install { transition: none; } }
+
+::placeholder { color: var(--muted); opacity: .55; }
+.clock .fix { flex: 1 0 100%; display: flex; align-items: center; gap: .75rem; }
+.clock .fix label { flex: 1; display: flex; align-items: center; gap: .6rem; margin: 0; }
+.clock .fix input { flex: 1; width: auto; min-height: 44px; margin: 0; color: var(--black); background: #fff; color-scheme: light; border-color: var(--black); }
+.clock .fix button { flex: none; min-height: 44px; padding: 0 .25rem; font-size: 1rem; font-weight: 400; color: var(--black); background: none; border-radius: 0; text-decoration: underline; text-underline-offset: .25em; }
+.week { flex-wrap: wrap; }
+.week button { flex: 1 0 22%; }
+.main:disabled { color: var(--muted); background: var(--soft); cursor: default; }
+.notice { white-space: pre-line; }

@@ -1,0 +1,95 @@
+@inject Store S
+
+<details>
+    <summary>@S.T("كرّرها على أيام تانية", "Repeat on other days")</summary>
+    <div class="pair">
+        <label>@S.T("من يوم", "From") <InputDate @bind-Value="from" /></label>
+        <label>@S.T("ليوم", "To") <InputDate @bind-Value="to" /></label>
+    </div>
+    <div class="choices week">
+        @foreach (var d in Enum.GetValues<DayOfWeek>())
+        {
+            <button type="button" aria-pressed="@(days.Contains(d) ? "true" : "false")" @onclick="() => { if (!days.Remove(d)) days.Add(d); }">@S.DayName(d)</button>
+        }
+    </div>
+    @{
+        var dates = Dates();
+        int busy = dates.Count(Taken), free = dates.Count - busy;
+    }
+    @if (busy > 0)
+    {
+        <p>@S.T($"أيام مسجلة من قبل، ما بنغيرها: {busy}.", $"Already saved, left as they are: {busy}.")</p>
+    }
+    <button type="button" class="main" disabled="@(free == 0)" @onclick="Add">@(free == 0 ? S.T("ما في أيام فاضية بهالمدة", "No empty days in this range") : S.T($"سجّل على {free} أيام", $"Save on {free} days"))</button>
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+</details>
+@if (added.Count > 0)
+{
+    <p role="status">@S.T($"انضافوا: {added.Count}.", $"Added: {added.Count}.") <button type="button" class="plain" @onclick="Undo">@S.T("تراجع", "Undo")</button></p>
+}
+
+@code {
+    [Parameter] public DateOnly Day { get; set; }
+
+    /// <summary>The hours to copy.</summary>
+    [Parameter] public Entry Pattern { get; set; } = new();
+
+    [Parameter] public EventCallback Done { get; set; }
+
+    DateOnly day, from, to;
+    HashSet<DayOfWeek> days = [];
+    List<Entry> added = [];
+    string? error;
+
+    protected override void OnInitialized() =>
+        days = Enum.GetValues<DayOfWeek>().Where(d => d != S.State.RestDay && (S.State.SixDayWeek || d != Eve)).ToHashSet();
+
+    // In a 5-day week the second free day is the one next to the rest day: Friday, or Saturday.
+    DayOfWeek Eve => S.State.RestDay == DayOfWeek.Saturday ? DayOfWeek.Friday : DayOfWeek.Saturday;
+
+    protected override void OnParametersSet()
+    {
+        if (day == Day) return;
+        day = from = Day;
+        to = new(Day.Year, Day.Month, DateTime.DaysInMonth(Day.Year, Day.Month));
+        added = [];
+        error = null;
+    }
+
+    bool Taken(DateOnly date) => S.State.Entries.Any(e => e.Date == date);
+
+    List<DateOnly> Dates() => Enumerable.Range(0, Math.Clamp(to.DayNumber - from.DayNumber + 1, 0, 366))
+        .Select(from.AddDays).Where(d => days.Contains(d.DayOfWeek)).ToList();
+
+    async Task Add()
+    {
+        error = null;
+        added = Dates().Where(d => !Taken(d)).Select(d => new Entry
+        {
+            Date = d, Start = Pattern.Start, End = Pattern.End, BreakMinutes = Pattern.BreakMinutes, IsDayOff = Pattern.IsDayOff,
+        }).ToList();
+        S.State.Entries.AddRange(added);
+        try
+        {
+            await S.Save();
+            await Done.InvokeAsync();
+        }
+        catch (ArgumentException)
+        {
+            S.State.Entries.RemoveAll(added.Contains);
+            added = [];
+            error = S.T("في يوم وقته بيتداخل مع وردية مسجلة، أو الاستراحة أطول من الوردية. ما ضفنا إشي.", "One of the days overlaps a saved shift, or the break is longer than the shift. Nothing was added.");
+        }
+    }
+
+    async Task Undo()
+    {
+        S.State.Entries.RemoveAll(added.Contains);
+        added = [];
+        await S.Save();
+        await Done.InvokeAsync();
+    }
+}

@@ -7,17 +7,14 @@
     <div class="clock">
         <bdi dir="ltr" class="time">@Elapsed(start)</bdi>
         <p>
-            @if (live is null)
-            {
-                @S.T($"بلشت الساعة {start:HH:mm}", $"Started at {start:HH:mm}")
-            }
-            else
+            @if (live is not null)
             {
                 @S.T("طلعت لهلأ", "Earned so far:") @:&#32;<b><bdi dir="ltr">@Store.Money(live.Parts.Sum(p => p.Money(S.State.AgreedRate)))</bdi></b><br />
                 @S.T("هلأ ساعتك على", "Now at") @:&#32;<b><bdi dir="ltr">@live.Parts[^1].Percent%</bdi></b> (@S.PartReason(live.Parts[^1]))
             }
         </p>
         <button type="button" @onclick="Shift">@S.T("خلص نهاري", "End my day")</button>
+        @Fix(start)
     </div>
 }
 else
@@ -25,10 +22,16 @@ else
     <div class="clock">
         @if (S.State.RestingSince is { } rest)
         {
-            <p>@S.T("بالعطلة من", "Resting for") <bdi dir="ltr" class="time">@Elapsed(rest)</bdi></p>
+            int left = LaborRules.RestHours * 60 - (int)(DateTime.Now - rest).TotalMinutes;
+            <bdi dir="ltr" class="time">@Elapsed(rest)</bdi>
+            <p>@(left > 0 ? S.T($"بالعطلة. باقي {Store.Clock(left)} لتكمل 36 ساعة.", $"Resting. {Store.Clock(left)} left to reach 36 hours.") : S.T("بالعطلة. كمّلت 36 ساعة.", "Resting. You reached 36 hours."))</p>
         }
         <button type="button" @onclick="Shift">@S.T("بلش اليوم", "Start my day")</button>
         <button type="button" class="second" @onclick="Rest">@(S.State.RestingSince is null ? S.T("بداية العطلة", "Start my rest") : S.T("نهاية العطلة", "End my rest"))</button>
+        @if (S.State.RestingSince is { } since)
+        {
+            @Fix(since)
+        }
     </div>
 }
 @if (S.Notice is not null)
@@ -75,6 +78,26 @@ else
     {
         await S.ToggleRest(DateTime.Now);
         await JS.InvokeVoidAsync("app.vibrate");
+    }
+
+    RenderFragment Fix(DateTime start) =>
+        @<div class="fix">
+            <label>@S.T("بلشت الساعة", "Started at") <input type="time" value="@start.ToString("HH:mm")" @onchange="Move" /></label>
+            <button type="button" @onclick="Cancel">@S.T("إلغاء", "Cancel")</button>
+        </div>;
+
+    async Task Move(ChangeEventArgs e)
+    {
+        if (!TimeOnly.TryParse(e.Value?.ToString(), out var time)) return;
+        pricedMinute = -1;
+        await S.MoveStart(time, DateTime.Now);
+    }
+
+    Task Cancel()
+    {
+        pricedMinute = -1;
+        live = null;
+        return S.CancelClock();
     }
 
     static string Elapsed(DateTime since)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">كاشف الراتب</string>
+  <string name="widget_about">بلش وخلص نهارك وعطلتك بكبسة</string>
+  <color name="vest">#FFD21F</color>
+  <color name="black">#1B1A17</color>
+  <color name="page">#FFFFFF</color>
+  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/vest</item>
+    <item name="android:statusBarColor">@color/vest</item>
+    <item name="android:navigationBarColor">@color/black</item>
+    <item name="android:windowLightStatusBar">true</item>
+  </style>
+</resources>

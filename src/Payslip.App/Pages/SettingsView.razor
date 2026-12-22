@@ -12,7 +12,7 @@
 <div class="hero">
     <h1>@S.T("شروطي بالشغل", "My terms at work")</h1>
     <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
-        <InputNumber @bind-Value="st.AgreedRate" @bind-Value:after="S.Save" min="0" step="0.01" inputmode="decimal" />
+        <NumberBox Value="st.AgreedRate" ValueChanged="v => Set(() => st.AgreedRate = v)" />
     </label>
 </div>
 
@@ -51,7 +51,14 @@
 
 <h2>@S.T("التطبيق", "The app")</h2>
 <div class="rows">
-    <button type="button" @onclick="Install">@S.T("نزّله عالتلفون", "Install on this phone")</button>
+    @if (native)
+    {
+        <button type="button" @onclick="AddWidget">@S.T("حط كبسة «بلش اليوم» عالشاشة الرئيسية", "Put \"Start my day\" on the home screen")</button>
+    }
+    else
+    {
+        <button type="button" @onclick="Install">@S.T("نزّله عالتلفون", "Install on this phone")</button>
+    }
     <button type="button" @onclick="() => Set(() => st.English = !st.English)">@(st.English ? "عربي" : "English")</button>
     <button type="button" @onclick="Backup">@S.T("احفظ نسخة احتياطية", "Save a backup file")</button>
     <label class="file">@S.T("رجّع نسخة احتياطية", "Restore a backup file")<InputFile OnChange="RestoreFile" accept=".json" /></label>
@@ -61,13 +68,23 @@
 {
     <p role="status">@message</p>
 }
-<h2>@S.T("كبسة عالشاشة الرئيسية", "A button on your home screen")</h2>
-<p>@S.T("بعد ما تنزّل التطبيق: اضغط مطوّل على أيقونته، وبيطلعلك «بلش / خلص نهاري» و«بداية / نهاية العطلة». اسحب الكبسة وحطها عالشاشة.", "After installing, press and hold the app icon. The buttons for your day and your rest appear (their names are in Arabic). Drag one onto the home screen.")</p>
-<p class="note">@S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات Chrome بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing Chrome's data deletes it, so keep a backup.")</p>
+@if (!native)
+{
+    <p>@S.T("تطبيق الأندرويد معه كبسة عالشاشة الرئيسية بتبلش العدّاد بدون ما تفتحه. قبل ما تنقل عليه، احفظ نسخة احتياطية من هون ورجّعها هناك.", "The Android app adds a home screen button that starts the clock without opening it. Before you move to it, save a backup here and restore it there.")</p>
+}
+<p class="note">@(native ? S.T("كل اللي بتدخله محفوظ على هالتلفون بس، والتطبيق ما معه إذن إنترنت. إذا حذفته بينمسح كل شي، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone, and the app has no internet permission. Uninstalling deletes it, so keep a backup.") : S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات المتصفح بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing the browser's data deletes it, so keep a backup."))</p>
 
 @code {
-    bool confirmClear;
+    bool confirmClear, native;
     string? message;
+
+    protected override async Task OnInitializedAsync() => native = await JS.InvokeAsync<bool>("app.isNative");
+
+    async Task AddWidget()
+    {
+        if (!await JS.InvokeAsync<bool>("app.addWidget"))
+            message = S.T("اضغط مطوّل على مكان فاضي بالشاشة الرئيسية، اختار Widgets، وبعدها كاشف الراتب.", "Press and hold an empty spot on the home screen, choose Widgets, then this app.");
+    }
 
     static string Pressed(bool on) => on ? "true" : "false";
 
@@ -84,6 +101,7 @@
         {
             "installed" => S.T("التطبيق منزّل عندك.", "The app is installed."),
             "dismissed" => null,
+            "apk" => S.T("بينزل ملف payslip.apk. افتحه من التنزيلات، ووافق على التثبيت من المتصفح.", "payslip.apk is downloading. Open it from your downloads and allow installing from the browser."),
             _ => S.T("من قائمة Chrome (⋮) اختار \"إضافة إلى الشاشة الرئيسية\".", "In Chrome's menu (⋮), choose \"Add to Home screen\"."),
         };
     }
@@ -91,7 +109,7 @@
     async Task Backup()
     {
         await JS.InvokeVoidAsync("app.download", $"payslip-{DateTime.Today:yyyy-MM-dd}.json", S.Export());
-        message = S.T("النسخة نزلت بالتنزيلات.", "The backup is in your downloads.");
+        message = native ? null : S.T("النسخة نزلت بالتنزيلات.", "The backup is in your downloads.");
     }
 
     async Task RestoreFile(InputFileChangeEventArgs e)
