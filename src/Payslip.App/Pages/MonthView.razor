@@ -176,7 +176,7 @@
     async Task Select(DateOnly date)
     {
         // Changes that were not saved are saved before leaving the day, or kept on screen if they are wrong.
-        if (date != selected && Changed)
+        if (selected != default && date != selected && Changed)
         {
             await SaveDay();
             if (error is not null) return;
