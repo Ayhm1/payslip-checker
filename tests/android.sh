@@ -32,6 +32,8 @@ open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
 
 adb install -r out/apk/$app-Signed.apk
 adb logcat -c
+# The emulator's own launcher is slow and its warnings cover the app.
+adb shell settings put global hide_error_dialogs 1
 open
 find_text 'أجر الساعة'; shot 1-first-start
 tap 'حط كبسة'; sleep 3; shot 2-pin-widget
@@ -41,6 +43,11 @@ widget shift; sleep 4; shot 4-widget-working
 adb shell am force-stop $app
 open
 find_text 'خلص نهاري'; shot 5-app-working
+for round in 1 2 3 4 5 6; do
+  adb shell input keyevent HOME; widget shift; open; find_text 'بلش اليوم' > /dev/null
+  adb shell input keyevent HOME; widget shift; open; find_text 'خلص نهاري' > /dev/null
+  echo "Round $round works"
+done
 adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
 open; find_text '(?:أقل من دقيقة|تسجلت)'
 adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
