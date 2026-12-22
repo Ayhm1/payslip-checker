@@ -89,10 +89,6 @@
 {
     <p role="status">@message</p>
 }
-@if (!native)
-{
-    <p>@S.T("تطبيق الأندرويد معه كبسة عالشاشة الرئيسية بتبلش العدّاد بدون ما تفتحه. قبل ما تنقل عليه، احفظ نسخة احتياطية من هون ورجّعها هناك.", "The Android app adds a home screen button that starts the clock without opening it. Before you move to it, save a backup here and restore it there.")</p>
-}
 <p class="note">@(native ? S.T("كل اللي بتدخله محفوظ على هالتلفون بس، والتطبيق ما معه إذن إنترنت. إذا حذفته بينمسح كل شي، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone, and the app has no internet permission. Uninstalling deletes it, so keep a backup.") : S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات المتصفح بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing the browser's data deletes it, so keep a backup."))</p>
 
 @code {
@@ -139,7 +135,6 @@
         {
             "installed" => S.T("التطبيق منزّل عندك.", "The app is installed."),
             "dismissed" => null,
-            "apk" => S.T("بينزل ملف payslip.apk. افتحه من التنزيلات، ووافق على التثبيت من المتصفح.", "payslip.apk is downloading. Open it from your downloads and allow installing from the browser."),
             _ => S.T("من قائمة Chrome (⋮) اختار \"إضافة إلى الشاشة الرئيسية\".", "In Chrome's menu (⋮), choose \"Add to Home screen\"."),
         };
     }

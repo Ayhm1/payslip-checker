@@ -1,6 +1,5 @@
 // Browser features Blazor cannot reach by itself.
-const apk = 'https://github.com/Ayhm1/payslip-checker/releases/latest/download/payslip.apk';
-const onAndroid = /Android/.test(navigator.userAgent), installed = matchMedia('(display-mode: standalone)').matches;
+const installed = matchMedia('(display-mode: standalone)').matches;
 let installPrompt;
 addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
@@ -17,7 +16,7 @@ const bubble = () => document.getElementById('install');
 function showBubble() {
     const el = bubble();
     if (!el) return;
-    el.hidden = window.Android || installed || !(onAndroid || installPrompt);
+    el.hidden = window.Android || installed || !installPrompt;
     if (!el.hidden) setTimeout(() => el.classList.add('tucked'), 6000);
 }
 
@@ -171,10 +170,6 @@ window.app = {
     },
     async install() {
         if (installed) return 'installed';
-        if (onAndroid) {
-            location.href = apk;
-            return 'apk';
-        }
         if (!installPrompt) return 'manual';
         installPrompt.prompt();
         const { outcome } = await installPrompt.userChoice;
