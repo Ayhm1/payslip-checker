@@ -70,6 +70,11 @@ public class OvertimeTests
         Assert.Equal("100%:1 150%:4", Pay(SixDay with { RestStart = new(10, 0) }, [Net(Saturday, 5, from: 18)]));
 
     [Fact]
+    public void RestCanEndAtAnotherHour() =>
+        // Friday 16:00 to Saturday 19:00 is 27 hours, so Saturday 18:00 to 23:00 has one hour of rest.
+        Assert.Equal("100%:4 150%:1", Pay(SixDay with { RestStart = new(16, 0), RestMinutes = 27 * 60 }, [Net(Saturday, 5, from: 18)]));
+
+    [Fact]
     public void KolZchut_LastTwoHoursOfFridayAreRest() =>
         Assert.Equal("100%:6.5 150%:0.5 175%:1.5", Pay(FiveDay, [Net(Friday, 8.5, from: 10)]));
 

@@ -25,7 +25,7 @@ public class Entry
 /// <summary>The hourly pay before a raise.</summary>
 public record OldRate(DateOnly Before, decimal Rate);
 
-/// <summary>A weekly rest timed with the clock.</summary>
+/// <summary>A rest that was really taken, from the clock or typed by hand.</summary>
 public record Rest(DateTime From, DateTime To);
 
 /// <summary>What one month's payslip says.</summary>
@@ -58,6 +58,9 @@ public class AppState
     public bool SixDayWeek { get; set; }
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
     public TimeOnly RestStart { get; set; } = new(16, 0);
+    /// <summary>When the paid rest ends, in minutes from midnight before RestDay. Null means 36 hours after it starts.</summary>
+    public int? RestEnd { get; set; }
+    public int RestMinutes => RestEnd is { } end ? end - (int)RestStart.ToTimeSpan().TotalMinutes : LaborRules.RestHours * 60;
     public DayOfWeek? ShortDay { get; set; }
     public decimal CreditPoints { get; set; } = 2.25m;
 
@@ -74,7 +77,19 @@ public class AppState
     public decimal PaidRate { get; set; }
     public Dictionary<int, decimal>? PaidHours { get; set; }
 
-    public WorkTerms Terms => new(SixDayWeek, RestDay, RestStart, ShortDay);
+    /// <summary>The rests without the hours that were worked in them, so a rest ends when the next shift starts.</summary>
+    public IEnumerable<Rest> RealRests()
+    {
+        var shifts = Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).OrderBy(s => s.Start).ToList();
+        foreach (var rest in Rests)
+        {
+            var from = shifts.Where(s => s.Start <= rest.From && rest.From < s.End).Select(s => s.End).FirstOrDefault(rest.From);
+            var to = shifts.Where(s => from < s.Start && s.Start < rest.To || s.Start == from).Select(s => s.Start).FirstOrDefault(rest.To);
+            if (from < to) yield return rest with { From = from, To = to };
+        }
+    }
+
+    public WorkTerms Terms => new(SixDayWeek, RestDay, RestStart, ShortDay, RestMinutes);
 
     public Slip SlipFor(DateOnly month)
     {

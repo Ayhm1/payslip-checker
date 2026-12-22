@@ -19,14 +19,28 @@ public class Store(IJSRuntime js)
 
     /// <summary>The saved days before the last change, and the screen that made it. Only the last change can be undone.</summary>
     List<Entry>? before;
+    List<Rest>? restsBefore;
     public string? UndoFrom { get; private set; }
 
-    public void AllowUndo(List<Entry> entries, string from) => (before, UndoFrom) = (entries, from);
+    public void AllowUndo(List<Entry> entries, string from) => (before, restsBefore, UndoFrom) = (entries, null, from);
 
     public Task Undo()
     {
         State.Entries = before!;
-        (before, UndoFrom, Notice) = (null, null, null);
+        State.Rests = restsBefore ?? State.Rests;
+        Notice = null;
+        ForgetUndo();
+        return Save();
+    }
+
+    void ForgetUndo() => (before, restsBefore, UndoFrom) = (null, null, null);
+
+    /// <summary>Adds, changes or deletes a rest. Null means there was none, or none is left.</summary>
+    public Task ChangeRest(Rest? old, Rest? now)
+    {
+        (before, restsBefore, UndoFrom) = (State.Entries.ToList(), State.Rests.ToList(), "rest");
+        if (old is not null) State.Rests.Remove(old);
+        if (now is not null) State.Rests.Add(now);
         return Save();
     }
 
@@ -70,16 +84,18 @@ public class Store(IJSRuntime js)
     /// <summary>One tap starts the day, the next one ends it and saves the shift.</summary>
     public async Task ToggleShift(DateTime now)
     {
-        now = Minute(now);
-        if (State.WorkingSince is not { } start)
+        if (State.WorkingSince is not { } running)
         {
-            State.WorkingSince = now;
+            State.WorkingSince = Second(now);
             Notice = EndRest(now);
             await Save();
             return;
         }
 
         State.WorkingSince = null;
+        // The clock counts from the second of the tap. Shifts are saved in whole minutes.
+        var start = Minute(running);
+        now = Minute(now);
         var length = now - start;
         string times = T($"من {start:HH:mm} لـ {now:HH:mm}", $"{start:HH:mm}–{now:HH:mm}");
         if (length < TimeSpan.FromMinutes(1))
@@ -125,14 +141,13 @@ public class Store(IJSRuntime js)
     /// <summary>Times the weekly rest. The pay still follows the hour in the contract, not this clock.</summary>
     public Task ToggleRest(DateTime now)
     {
-        now = Minute(now);
         if (State.RestingSince is not null)
         {
             Notice = EndRest(now);
         }
         else if (State.WorkingSince is null)
         {
-            State.RestingSince = now;
+            State.RestingSince = Second(now);
             Notice = null;
         }
         else Notice = T("خلص نهارك أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
@@ -143,13 +158,22 @@ public class Store(IJSRuntime js)
     {
         if (State.RestingSince is not { } start) return null;
         State.RestingSince = null;
-        int minutes = (int)(now - start).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
-        if (minutes < 1) return null;
-        State.Rests.Add(new(start, now));
+        var rest = new Rest(Minute(start), Minute(now));
+        if (rest.From >= rest.To) return T("العطلة أقل من دقيقة، فما سجلناها.", "The rest was under a minute, so it was not saved.");
+        ForgetUndo();
+        State.Rests.Add(rest);
+        return T($"تسجلت العطلة من {When(rest.From)} لـ {When(rest.To)}.", $"Rest saved: {When(rest.From)} to {When(rest.To)}.") + " " + RestLength(rest);
+    }
+
+    public string RestLength(Rest rest)
+    {
+        int minutes = (int)(rest.To - rest.From).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
         return missing > 0
             ? T($"ارتحت {Clock(minutes)} ساعة. القانون بيعطيك 36 ورا بعض، يعني ناقصك {Clock(missing)}.", $"You rested {Clock(minutes)} hours. The law gives 36 in a row, so {Clock(missing)} are missing.")
             : T($"ارتحت {Clock(minutes)} ساعة. تمام، القانون بيعطيك 36.", $"You rested {Clock(minutes)} hours. Good, the law gives 36.");
     }
+
+    public string When(DateTime t) => $"{DayName(t.DayOfWeek)} {t:HH:mm}";
 
     /// <summary>For someone who forgot to tap on time: moves the start of the running clock.</summary>
     public Task MoveStart(TimeOnly time, DateTime now)
@@ -196,13 +220,13 @@ public class Store(IJSRuntime js)
     public bool Rested(DateOnly date)
     {
         var noon = date.ToDateTime(new(12, 0));
-        return State.Rests.Any(r => r.From <= noon && noon < r.To) || State.RestingSince <= noon && noon < DateTime.Now;
+        return State.RealRests().Any(r => r.From <= noon && noon < r.To) || State.RestingSince <= noon && noon < DateTime.Now;
     }
 
     /// <summary>What the running shift is worth so far, before any break. Null in its first minute.</summary>
     public ShiftPay? LivePay(DateTime now)
     {
-        if (State.WorkingSince is not { } start || Minute(now) <= start || now - start > TimeSpan.FromHours(24)) return null;
+        if (State.WorkingSince is not { } running || Minute(running) is var start && Minute(now) <= start || now - start > TimeSpan.FromHours(24)) return null;
         // Only this week can change the rate, and this runs again every minute.
         var near = State.Entries.Where(e => Math.Abs(e.Date.DayNumber - DateOnly.FromDateTime(start).DayNumber) <= 7).ToList();
         near.Add(new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = 0 });
@@ -216,7 +240,11 @@ public class Store(IJSRuntime js)
         }
     }
 
-    static DateTime Minute(DateTime t) => t.Date.AddMinutes((int)t.TimeOfDay.TotalMinutes);
+    static DateTime Second(DateTime t) => WallClock(t.AddTicks(-(t.Ticks % TimeSpan.TicksPerSecond)));
+    static DateTime Minute(DateTime t) => WallClock(t.AddTicks(-(t.Ticks % TimeSpan.TicksPerMinute)));
+
+    // Saved without a time zone, so 16:00 stays 16:00 after the clocks change.
+    static DateTime WallClock(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Unspecified);
 
     public string Export() => JsonSerializer.Serialize(State);
 
@@ -229,7 +257,7 @@ public class Store(IJSRuntime js)
 
     public Task Clear()
     {
-        (before, UndoFrom) = (null, null);
+        ForgetUndo();
         State = new AppState { English = State.English };
         return Save();
     }
@@ -239,10 +267,14 @@ public class Store(IJSRuntime js)
         var loaded = JsonSerializer.Deserialize<AppState>(json) ?? throw new JsonException();
         if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null) throw new JsonException();
         loaded.AgreedRate = Math.Clamp(loaded.AgreedRate, 0, AppState.HighestRate);
+        if (loaded.RestEnd is { } end) loaded.RestEnd = Math.Clamp(end, 1440, 3 * 1440 - 1);
+        if (loaded.WorkingSince is { } work) loaded.WorkingSince = WallClock(work);
+        if (loaded.RestingSince is { } resting) loaded.RestingSince = WallClock(resting);
+        loaded.Rests = loaded.Rests.Select(r => new Rest(WallClock(r.From), WallClock(r.To))).ToList();
         loaded.MoveOldPayslip();
         var result = loaded.Calculate();
         State = loaded;
-        (before, UndoFrom) = (null, null);
+        ForgetUndo();
         Result = result;
     }
 

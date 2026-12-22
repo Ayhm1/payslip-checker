@@ -33,6 +33,6 @@ public static class LaborRules
     {
         int daysSinceEve = ((int)t.DayOfWeek - (int)terms.RestDay + 1 + 7) % 7;
         var restStart = t.Date.AddDays(-daysSinceEve) + terms.RestStart.ToTimeSpan();
-        return t >= restStart && t < restStart.AddHours(RestHours);
+        return t >= restStart && t < restStart.AddMinutes(terms.RestMinutes);
     }
 }

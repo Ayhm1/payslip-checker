@@ -40,11 +40,12 @@
     {
         var date = First.AddDays(n);
         var pays = month.Where(r => DateOnly.FromDateTime(r.Shift.Start) == date).ToList();
+        bool running = S.State.WorkingSince is { } since && DateOnly.FromDateTime(since) == date;
         bool off = S.State.Entries.Any(e => e.Date == date && e.IsDayOff);
-        <button type="button" class="@(pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "")"
-                aria-pressed="@(date == selected ? "true" : "false")" aria-label="@CellLabel(date, pays, off)" @onclick="() => Select(date)">
+        <button type="button" class="@(running ? "running" : pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "")"
+                aria-pressed="@(date == selected ? "true" : "false")" aria-label="@CellLabel(date, pays, off, running)" @onclick="() => Select(date)">
             @date.Day
-            <small>@(pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : S.Rested(date) ? S.T("عطلة", "rest") : "")</small>
+            <small>@(running ? S.State.WorkingSince!.Value.ToString("HH:mm") : pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : S.Rested(date) ? S.T("عطلة", "rest") : "")</small>
         </button>
     }
 </div>
@@ -56,6 +57,10 @@
 
 <section class="editor">
     <h2>@S.DayName(selected.DayOfWeek) <bdi>@selected.ToString("d/M")</bdi></h2>
+    @if (Running)
+    {
+        <p class="ask">@S.T($"تسجلت البداية {S.State.WorkingSince:HH:mm}. لما تكبس «خلص نهاري» بتتسجل النهاية هون لحالها.", $"Start saved: {S.State.WorkingSince:HH:mm}. Tap \"End my day\" and the end is saved here by itself.")</p>
+    }
     @if (OnDay.Count > 1)
     {
         <div class="choices">
@@ -65,6 +70,12 @@
             }
         </div>
     }
+    @if (Running && saved is null && !another)
+    {
+        <button type="button" class="plain" @onclick="AddAnother">@S.T("وردية تانية بنفس اليوم", "Another shift on this day")</button>
+    }
+    else
+    {
     <div class="choices">
         <button type="button" aria-pressed="@Pressed(kind == Kind.Work)" @onclick="() => kind = Kind.Work">@S.T("اشتغلت", "Worked")</button>
         <button type="button" aria-pressed="@Pressed(kind == Kind.Free)" @onclick="() => kind = Kind.Free">@S.T("ما اشتغلت", "Not working")</button>
@@ -72,6 +83,10 @@
     </div>
     @if (kind == Kind.Work)
     {
+        @if (saved is null && !another)
+        {
+            <p>@S.T("لسا ما في تسجيل بهاليوم. غيّر الساعات لساعاتك واحفظ.", "Nothing is saved on this day yet. Set your hours and save.")</p>
+        }
         <div class="times">
             <label>@S.T("من", "From") <InputDate Type="InputDateType.Time" @bind-Value="start" /></label>
             <label>@S.T("لـ", "To") <InputDate Type="InputDateType.Time" @bind-Value="end" /></label>
@@ -127,6 +142,8 @@
         }
         <button type="button" class="plain" @onclick="AddAnother">@S.T("وردية تانية بنفس اليوم", "Another shift on this day")</button>
     }
+    }
+    <RestTimes Day="selected" />
 </section>
 
 @if (month.Count > 0)
@@ -197,6 +214,10 @@
     bool Changed => kind != openedKind && (kind != Kind.Free || saved is not null) || kind == Kind.Work && (start != draft.Start || end != draft.End || draft.BreakMinutes != openedBreak);
 
     int openedBreak;
+    bool another;
+
+    /// <summary>The clock is counting a shift that started on the open day.</summary>
+    bool Running => S.State.WorkingSince is { } since && DateOnly.FromDateTime(since) == selected;
 
     void AfterRepeat()
     {
@@ -223,6 +244,7 @@
     void Edit(Entry? entry)
     {
         error = null;
+        another = false;
         saved = entry;
         openedKind = kind = entry?.IsDayOff == true ? Kind.PaidOff : Kind.Work;
         var from = entry ?? S.State.Entries.Where(e => !e.IsDayOff && e.Date <= selected).MaxBy(e => e.Date) ?? new Entry();
@@ -233,6 +255,7 @@
     void AddAnother()
     {
         saved = null;
+        another = true;
         error = null;
         draft = new() { Date = selected, Start = draft.End, End = draft.End.AddHours(4), BreakMinutes = 0 };
         (start, end, openedBreak) = (draft.Start, draft.End, 0);
@@ -270,6 +293,6 @@
         }
     }
 
-    string CellLabel(DateOnly date, List<ShiftPay> pays, bool off) =>
-        $"{S.DayName(date.DayOfWeek)} {date.Day}" + (pays.Count > 0 ? ", " + Store.Money(pays.Sum(Pay)) : off ? ", " + S.T("إجازة مدفوعة", "paid day off") : "");
+    string CellLabel(DateOnly date, List<ShiftPay> pays, bool off, bool running) =>
+        $"{S.DayName(date.DayOfWeek)} {date.Day}" + (running ? ", " + S.T("العدّاد شغال", "clock running") : "") + (pays.Count > 0 ? ", " + Store.Money(pays.Sum(Pay)) : off ? ", " + S.T("إجازة مدفوعة", "paid day off") : "");
 }

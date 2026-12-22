@@ -6,12 +6,13 @@ public record Shift(DateTime Start, DateTime End, int BreakMinutes = 0);
 /// <summary>A paid day off (holiday, sick, vacation). It fills the weekly base but is not priced here.</summary>
 public record PaidAbsence(DateOnly Date, int Minutes);
 
-/// <summary>The worker's terms, private sector. Rest starts on the day before RestDay, at RestStart.</summary>
+/// <summary>The worker's terms, private sector. Rest starts on the day before RestDay, at RestStart, and lasts RestMinutes.</summary>
 public record WorkTerms(
     bool SixDayWeek = false,
     DayOfWeek RestDay = DayOfWeek.Saturday,
     TimeOnly RestStart = default,
-    DayOfWeek? ShortDay = null);
+    DayOfWeek? ShortDay = null,
+    int RestMinutes = LaborRules.RestHours * 60);
 
 /// <summary>Why a minute is overtime: the day was already full, or the week was.</summary>
 public enum Overtime { None, Daily, Weekly }

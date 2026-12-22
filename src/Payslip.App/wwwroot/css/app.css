@@ -148,3 +148,6 @@ nav [aria-current] svg { stroke-width: 2.4; }
 .hero .dark { width: 100%; margin-top: .75rem; font-weight: 700; color: var(--vest); background: var(--black); border: 0; border-radius: 27px; }
 .times { align-items: end; }
 .ask { padding: .75rem 1rem; background: var(--soft); border-radius: 14px; }
+.calendar .running { color: var(--black); background: var(--vest); }
+.rests { margin-top: 1.25rem; }
+.rests .plain { margin-inline-end: 1rem; }

@@ -83,7 +83,9 @@ else
     async Task Rest()
     {
         await S.ToggleRest(DateTime.Now);
+        sure = false;
         await JS.InvokeVoidAsync("app.vibrate");
+        await Changed.InvokeAsync(DateOnly.FromDateTime(DateTime.Now));
     }
 
     RenderFragment Fix(DateTime start) =>
