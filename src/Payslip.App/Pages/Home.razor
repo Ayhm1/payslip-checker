@@ -1,4 +1,6 @@
 @inject Store S
+@inject IJSRuntime JS
+@inject NavigationManager Nav
 @implements IDisposable
 
 <PageTitle>@S.T("كاشف الراتب", "Payslip Checker")</PageTitle>
@@ -18,12 +20,15 @@
                 default: <SettingsView /> break;
             }
         </main>
+        <button type="button" id="install" hidden aria-label="@S.T("نزّل التطبيق", "Install the app")">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّلني", "Install")</span>
+        </button>
         <nav>
             <button type="button" aria-current="@(tab == 0 ? "page" : null)" @onclick="() => tab = 0">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5" /></svg>@S.T("الشهر", "Month")
             </button>
             <button type="button" aria-current="@(tab == 1 ? "page" : null)" @onclick="() => tab = 1">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>@S.T("القسيمة", "Payslip")
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>@S.T("تحليل", "Check")
             </button>
             <button type="button" aria-current="@(tab == 2 ? "page" : null)" @onclick="() => tab = 2">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>@S.T("شروطي", "My terms")
@@ -40,8 +45,19 @@
     {
         await S.Load();
         S.Changed += StateHasChanged;
-        if (S.State.AgreedRate <= 0) tab = 2;
+        // The home screen buttons open the app at ?do=shift or ?do=rest.
+        string address = Nav.Uri;
+        if (address.Contains("?do="))
+        {
+            await JS.InvokeVoidAsync("app.forgetQuery");
+            if (address.EndsWith("?do=shift")) await S.ToggleShift(DateTime.Now);
+            else if (address.EndsWith("?do=rest")) await S.ToggleRest(DateTime.Now);
+            await JS.InvokeVoidAsync("app.vibrate");
+        }
+        else if (S.State.AgreedRate <= 0) tab = 2;
         loaded = true;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("app.ready");
     }
 
     public void Dispose() => S.Changed -= StateHasChanged;

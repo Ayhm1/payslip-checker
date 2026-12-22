@@ -14,6 +14,9 @@ public class Store(IJSRuntime js)
     public DateOnly Month { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public bool DamagedData { get; private set; }
 
+    /// <summary>What the last tap on the clock did, in words.</summary>
+    public string? Notice { get; set; }
+
     /// <summary>Raised when something outside the current screen must redraw, such as the language.</summary>
     public event Action? Changed;
 
@@ -44,6 +47,92 @@ public class Store(IJSRuntime js)
         await js.InvokeVoidAsync("localStorage.setItem", Key, Export());
         Changed?.Invoke();
     }
+
+    /// <summary>One tap starts the day, the next one ends it and saves the shift.</summary>
+    public async Task ToggleShift(DateTime now)
+    {
+        now = Minute(now);
+        if (State.WorkingSince is not { } start)
+        {
+            State.WorkingSince = now;
+            State.RestingSince = null;
+            Notice = null;
+            await Save();
+            return;
+        }
+
+        State.WorkingSince = null;
+        var length = now - start;
+        string times = T($"من {start:HH:mm} لـ {now:HH:mm}", $"{start:HH:mm}–{now:HH:mm}");
+        if (length < TimeSpan.FromMinutes(1))
+        {
+            Notice = T("أقل من دقيقة، فما سجلنا وردية.", "Less than a minute, so no shift was saved.");
+        }
+        else if (length > TimeSpan.FromHours(24))
+        {
+            Notice = T($"العداد شغال من {start:d/M HH:mm}، أكتر من 24 ساعة. سجل الوردية بإيدك من التقويم.", $"The clock has run since {start:d/M HH:mm}, over 24 hours. Add the shift yourself in the calendar.");
+        }
+        else
+        {
+            int pause = length < TimeSpan.FromHours(6) ? 0 : State.Entries.Where(e => !e.IsDayOff).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
+            var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = pause };
+            var before = State.Entries.ToList();
+            State.Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
+            State.Entries.Add(entry);
+            try
+            {
+                await Save();
+                Notice = T($"تسجلت: {times}، مع استراحة {pause} دقيقة. إذا مش زابط عدّلها من يومها بالتقويم.", $"Saved: {times}, with a {pause}-minute break. Wrong? Change it on its day in the calendar.");
+                return;
+            }
+            catch (ArgumentException)
+            {
+                State.Entries = before;
+                Notice = T($"في وردية مسجلة بنفس الوقت ({times})، فما سجلنا هاي.", $"Another shift is already saved at that time ({times}), so this one was not.");
+            }
+        }
+        await Save();
+    }
+
+    /// <summary>Times the weekly rest. The pay still follows the hour in the contract, not this clock.</summary>
+    public Task ToggleRest(DateTime now)
+    {
+        now = Minute(now);
+        if (State.RestingSince is { } start)
+        {
+            State.RestingSince = null;
+            int minutes = (int)(now - start).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
+            Notice = missing > 0
+                ? T($"ارتحت {Clock(minutes)} ساعة. القانون بيعطيك 36 ورا بعض، يعني ناقصك {Clock(missing)}.", $"You rested {Clock(minutes)} hours. The law gives 36 in a row, so {Clock(missing)} are missing.")
+                : T($"ارتحت {Clock(minutes)} ساعة. تمام، القانون بيعطيك 36.", $"You rested {Clock(minutes)} hours. Good, the law gives 36.");
+        }
+        else if (State.WorkingSince is null)
+        {
+            State.RestingSince = now;
+            Notice = null;
+        }
+        else Notice = T("خلص نهارك أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
+        return Save();
+    }
+
+    /// <summary>What the running shift is worth so far, before any break. Null in its first minute.</summary>
+    public ShiftPay? LivePay(DateTime now)
+    {
+        if (State.WorkingSince is not { } start || Minute(now) <= start || now - start > TimeSpan.FromHours(24)) return null;
+        // Only this week can change the rate, and this runs again every minute.
+        var near = State.Entries.Where(e => Math.Abs(e.Date.DayNumber - DateOnly.FromDateTime(start).DayNumber) <= 7).ToList();
+        near.Add(new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = 0 });
+        try
+        {
+            return State.Calculate(near).Single(p => p.Shift.Start == start);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    static DateTime Minute(DateTime t) => t.Date.AddMinutes((int)t.TimeOfDay.TotalMinutes);
 
     public string Export() => JsonSerializer.Serialize(State);
 

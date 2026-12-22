@@ -1,0 +1,87 @@
+@inject Store S
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (S.State.WorkingSince is { } start)
+{
+    <div class="clock">
+        <bdi dir="ltr" class="time">@Elapsed(start)</bdi>
+        <p>
+            @if (live is null)
+            {
+                @S.T($"بلشت الساعة {start:HH:mm}", $"Started at {start:HH:mm}")
+            }
+            else
+            {
+                @S.T("طلعت لهلأ", "Earned so far:") @:&#32;<b><bdi dir="ltr">@Store.Money(live.Parts.Sum(p => p.Money(S.State.AgreedRate)))</bdi></b><br />
+                @S.T("هلأ ساعتك على", "Now at") @:&#32;<b><bdi dir="ltr">@live.Parts[^1].Percent%</bdi></b> (@S.PartReason(live.Parts[^1]))
+            }
+        </p>
+        <button type="button" @onclick="Shift">@S.T("خلص نهاري", "End my day")</button>
+    </div>
+}
+else
+{
+    <div class="clock">
+        @if (S.State.RestingSince is { } rest)
+        {
+            <p>@S.T("بالعطلة من", "Resting for") <bdi dir="ltr" class="time">@Elapsed(rest)</bdi></p>
+        }
+        <button type="button" @onclick="Shift">@S.T("بلش اليوم", "Start my day")</button>
+        <button type="button" class="second" @onclick="Rest">@(S.State.RestingSince is null ? S.T("بداية العطلة", "Start my rest") : S.T("نهاية العطلة", "End my rest"))</button>
+    </div>
+}
+@if (S.Notice is not null)
+{
+    <p class="notice" role="status">@S.Notice</p>
+}
+
+@code {
+    /// <summary>Tells the calendar which day to open.</summary>
+    [Parameter] public EventCallback<DateOnly> Changed { get; set; }
+
+    readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
+    ShiftPay? live;
+    int pricedMinute = -1;
+
+    protected override void OnInitialized() => _ = Tick();
+
+    async Task Tick()
+    {
+        do
+        {
+            if (S.State.WorkingSince is null && S.State.RestingSince is null) continue;
+            // The money changes once a minute, the clock every second.
+            if (DateTime.Now.Minute != pricedMinute)
+            {
+                pricedMinute = DateTime.Now.Minute;
+                live = S.LivePay(DateTime.Now);
+            }
+            StateHasChanged();
+        } while (await timer.WaitForNextTickAsync());
+    }
+
+    async Task Shift()
+    {
+        var day = DateOnly.FromDateTime(S.State.WorkingSince ?? DateTime.Now);
+        await S.ToggleShift(DateTime.Now);
+        pricedMinute = -1;
+        live = null;
+        await JS.InvokeVoidAsync("app.vibrate");
+        await Changed.InvokeAsync(day);
+    }
+
+    async Task Rest()
+    {
+        await S.ToggleRest(DateTime.Now);
+        await JS.InvokeVoidAsync("app.vibrate");
+    }
+
+    static string Elapsed(DateTime since)
+    {
+        var t = DateTime.Now - since;
+        return $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}";
+    }
+
+    public void Dispose() => timer.Dispose();
+}

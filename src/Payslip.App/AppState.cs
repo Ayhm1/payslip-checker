@@ -25,6 +25,12 @@ public class Slip
     /// <summary>Zero means the payslip shows the agreed rate.</summary>
     public decimal Rate { get; set; }
     public Dictionary<int, decimal> Hours { get; set; } = AppState.Percents.ToDictionary(p => p, _ => 0m);
+    public decimal Gross { get; set; }
+    public decimal Net { get; set; }
+    public decimal IncomeTax { get; set; }
+    public decimal NationalInsurance { get; set; }
+    public decimal Health { get; set; }
+    public decimal Pension { get; set; }
 }
 
 /// <summary>Everything the app remembers. Saved only on this phone.</summary>
@@ -39,6 +45,12 @@ public class AppState
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
     public TimeOnly RestStart { get; set; } = new(16, 0);
     public DayOfWeek? ShortDay { get; set; }
+    public decimal CreditPoints { get; set; } = 2.25m;
+
+    /// <summary>Set while the shift clock, or the rest clock, is running.</summary>
+    public DateTime? WorkingSince { get; set; }
+    public DateTime? RestingSince { get; set; }
+
     public List<Entry> Entries { get; set; } = [];
     public Dictionary<string, Slip> Slips { get; set; } = [];
 
@@ -64,10 +76,12 @@ public class AppState
     }
 
     /// <summary>Prices every saved shift. Weeks that cross two months need both, so filter by month afterwards.</summary>
-    public List<ShiftPay> Calculate()
+    public List<ShiftPay> Calculate() => Calculate(Entries);
+
+    public List<ShiftPay> Calculate(List<Entry> entries)
     {
-        var off = Entries.Where(e => e.IsDayOff)
+        var off = entries.Where(e => e.IsDayOff)
             .Select(e => new PaidAbsence(e.Date, LaborRules.DailyLimit(e.Date, false, Terms)));
-        return OvertimeCalculator.Calculate(Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()), Terms, off);
+        return OvertimeCalculator.Calculate(entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()), Terms, off);
     }
 }

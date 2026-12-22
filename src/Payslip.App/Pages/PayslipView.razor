@@ -1,5 +1,7 @@
 @using System.Globalization
 @inject Store S
+@inject IJSRuntime JS
+@implements IDisposable
 
 @{
     var slip = S.State.SlipFor(S.Month);
@@ -13,7 +15,7 @@
     <MonthPicker Moved="StateHasChanged" />
     @if (!filled || month.Count == 0)
     {
-        <p>@(month.Count == 0 ? S.T("ما في ورديات مسجلة بهالشهر.", "No shifts saved in this month.") : S.T("انقل الساعات من القسيمة، وبنقارنها بوردياتك.", "Copy the hours from the payslip to compare them with your shifts."))</p>
+        <p>@(filled ? S.T("سجل وردياتك بالتقويم، أو ارفع ورقة الساعات، عشان نقارن.", "Save your shifts, or add the hours sheet, to compare.") : S.T("ارفع القسيمة، وبنقلك إذا ناقصك إشي ولوين راحت المصاري.", "Add the payslip to see if anything is missing and where the money went."))</p>
     }
     else
     {
@@ -24,8 +26,40 @@
         }
         <p>@S.T("إلك", "Owed") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، وبالقسيمة", ", payslip") <bdi dir="ltr">@Store.Money(paid)</bdi></p>
     }
+    <label class="upload @(progress is null ? "" : "busy")">
+        @(progress is null ? S.T("صوّر أو ارفع: قسيمة، ورقة ساعات", "Photo or PDF: payslip, hours sheet") : progress == 0 ? S.T("بحضّر القارئ...", "Getting ready...") : S.T($"بقرأ... {progress}%", $"Reading... {progress}%"))
+        <input type="file" accept="image/*,application/pdf" disabled="@(progress is not null)" @ref="file" @onchange="ReadFile" />
+    </label>
+    @if (needsPassword)
+    {
+        <form @onsubmit="ReadFile" @onsubmit:preventDefault>
+            <label>@S.T("الملف عليه كلمة سر، غالباً رقم هويتك. ما بنحفظها.", "The file has a password, often your ID number. It is not saved.")
+                <input type="password" inputmode="numeric" autocomplete="off" @bind="password" /></label>
+            <button type="submit">@S.T("افتح", "Open")</button>
+        </form>
+    }
 </div>
 
+@if (message is not null)
+{
+    <p role="status">@message</p>
+}
+@if (foundShifts.Count > 0)
+{
+    <section class="found">
+        <h2>@S.T("هيك قرأنا الورقة", "This is what the sheet says")</h2>
+        <ul>
+            @foreach (var s in foundShifts)
+            {
+                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <bdi dir="ltr">@s.Start.ToString("HH:mm")–@s.End.ToString("HH:mm")</bdi> <small>@S.T($"استراحة {s.BreakMinutes}", $"break {s.BreakMinutes}")</small></li>
+            }
+        </ul>
+        <button type="button" class="main" @onclick="AddShifts">@S.T("ضيفهم عالتقويم", "Add them to the calendar")</button>
+        <button type="button" class="plain" @onclick="() => foundShifts = []">@S.T("لا، مش زابط", "No, this is wrong")</button>
+    </section>
+}
+
+<h2>@S.T("الساعات", "Hours")</h2>
 <table>
     <thead><tr><th>@S.T("النسبة", "Rate")</th><th>@S.T("وردياتك", "Shifts")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
     <tbody>
@@ -37,8 +71,8 @@
                 <th scope="row"><bdi dir="ltr">@p%</bdi><small>@S.RateMeaning(p)</small></th>
                 <td>@((line?.OwedHours ?? 0).ToString("0.##"))</td>
                 <td>
-                    <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" value="@slip.Hours[p].ToString(CultureInfo.InvariantCulture)" @onchange="e => SetHours(slip, p, e.Value)" />
-                    @if (filled && gap != 0)
+                    <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" value="@Text(slip.Hours[p])" @onchange="e => Set(v => slip.Hours[p] = v, e.Value)" />
+                    @if (filled && month.Count > 0 && gap != 0)
                     {
                         <small class="@(gap > 0 ? "error" : "")">@(gap > 0 ? S.T($"ناقص {gap:0.##}", $"{gap:0.##} short") : S.T($"زيادة {-gap:0.##}", $"{-gap:0.##} extra"))</small>
                     }
@@ -48,20 +82,167 @@
     </tbody>
 </table>
 
+<h2>@S.T("لوين راحت المصاري؟", "Where did the money go?")</h2>
+<div class="pair">
+    <label>@S.T("المجموع قبل الخصم (ברוטו)", "Before deductions (ברוטו)")
+        <input type="number" min="0" step="0.01" inputmode="decimal" value="@Text(slip.Gross)" @onchange="e => Set(v => slip.Gross = v, e.Value)" /></label>
+    <label>@S.T("نزل بالبنك (נטו)", "Paid to the bank (נטו)")
+        <input type="number" min="0" step="0.01" inputmode="decimal" value="@Text(slip.Net)" @onchange="e => Set(v => slip.Net = v, e.Value)" /></label>
+</div>
+@if (slip.Gross > 0)
+{
+    var expected = TaxRules.Expected(slip.Gross, S.State.CreditPoints, slip.Pension);
+    decimal other = slip.Net > 0 ? Math.Round(slip.Gross - slip.Net - slip.IncomeTax - slip.NationalInsurance - slip.Health - slip.Pension, 2) : 0;
+    <table class="taken">
+        <thead><tr><th>@S.T("الخصم", "Deduction")</th><th>@S.T("المتوقع", "Expected")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
+        <tbody>
+            @Row(S.T("ضريبة الدخل", "Income tax"), "מס הכנסה", S.T($"بتكبر كل ما زاد راتبك. إلك خصم عليها {S.State.CreditPoints * TaxRules.CreditPoint:N0} ₪ من نقاط الزيكوي.", $"Grows with your pay. Your credit points take ₪{S.State.CreditPoints * TaxRules.CreditPoint:N0} off it."), expected.IncomeTax, slip.IncomeTax, v => slip.IncomeTax = v)
+            @Row(S.T("تأمين وطني", "National insurance"), "ביטוח לאומי", S.T("للبطالة وإصابات العمل والتقاعد.", "For unemployment, work injuries and old age."), expected.NationalInsurance, slip.NationalInsurance, v => slip.NationalInsurance = v)
+            @Row(S.T("تأمين صحي", "Health insurance"), "מס בריאות", S.T("لصندوق المرضى.", "For your health fund."), expected.Health, slip.Health, v => slip.Health = v)
+            @Row(S.T("تقاعد", "Pension"), "פנסיה", S.T("هاي مصاريك، بتتجمع باسمك. عادة 6%.", "This is your money, saved in your name. Usually 6%."), null, slip.Pension, v => slip.Pension = v)
+        </tbody>
+    </table>
+    @if (slip.IncomeTax - expected.IncomeTax > Math.Max(20, expected.IncomeTax * .1m))
+    {
+        <p><b>@S.T("ليش الضريبة أعلى؟", "Why is the tax higher?")</b> @S.T("الأسباب المعروفة: عندك شغل تاني وما عملت تنسيق ضريبي (תיאום מס)، أو ما عبّيت نموذج 101 فما انحسبت نقاطك، أو شهر سابق كان راتبه أعلى والضريبة بتتعدل على كل السنة. اسأل المحاسبة أي واحد منهم.", "Common reasons: a second job without tax coordination (תיאום מס), a missing form 101 so your credit points were not used, or higher pay earlier in the year, since tax is corrected over the whole year. Ask payroll which one it is.")</p>
+    }
+    @if (other > 1)
+    {
+        <p><b>@S.T($"في كمان {other:N2} ₪ مخصومة لإشي تاني.", $"Another ₪{other:N2} was taken for something else.")</b> @S.T("ممكن وجبات، سلفة، نقابة أو تأمين. دور عليها بالقسيمة، واسأل عنها إذا مش مفهومة.", "It could be meals, an advance, a union or insurance. Find it on the payslip and ask if it isn't clear.")</p>
+    }
+    else if (other < -1)
+    {
+        <p>@S.T($"الأرقام مش راكبة: الخصومات أكتر من الفرق بـ {-other:N2} ₪. تأكد من اللي انقرأ.", $"The numbers don't add up: deductions exceed the difference by ₪{-other:N2}. Check what was read.")</p>
+    }
+}
+
 <details>
-    <summary>@S.T("القسيمة مكتوبة بشكل تاني؟", "Payslip looks different?")</summary>
-    <p>@S.T("إذا كل الساعات على 100% وفي سطر لحال فيه 25% أو 50%، اطرح ساعات هالسطر من الـ100% وحطها عند 125% أو 150%.", "If all hours are at 100% with a separate 25% or 50% line, take that line's hours off the 100% and enter them at 125% or 150%.")</p>
+    <summary>@S.T("تفاصيل زيادة", "More details")</summary>
+    <label>@S.T("نقاط الزيكوي (נקודות זיכוי). رجال 2.25، نساء 2.75، وفي زيادة للأولاد.", "Credit points (נקודות זיכוי). Men 2.25, women 2.75, more with children.")
+        <InputNumber @bind-Value="S.State.CreditPoints" @bind-Value:after="S.Save" min="0" step="0.25" inputmode="decimal" />
+    </label>
     <label>@S.T("أجر الساعة بالقسيمة، إذا مختلف عن الاتفاق", "Hourly pay on the payslip, if different")
         <InputNumber @bind-Value="slip.Rate" @bind-Value:after="S.Save" min="0" step="0.01" inputmode="decimal" />
     </label>
 </details>
-<p class="note">@S.T("حساب تقريبي قبل الضريبة، للقطاع الخاص والأجر بالساعة. مش استشارة قانونية. مصاري الإجازات مش داخلة.", "An estimate before tax, for hourly private-sector workers. Not legal advice. Pay for days off is not included.")</p>
+<p class="note">@S.T($"الصورة بتنقرأ على تلفونك وما بتطلع منه. حساب تقريبي للقطاع الخاص والأجر بالساعة، ونسب الخصم لسنة {TaxRules.Year}. مش استشارة قانونية أو ضريبية. مصاري الإجازات مش داخلة.", $"The photo is read on your phone and never leaves it. An estimate for hourly private-sector workers, with {TaxRules.Year} deduction rates. Not legal or tax advice. Pay for days off is not included.")</p>
 
 @code {
-    Task SetHours(Slip slip, int percent, object? value)
+    record FileText(string[]? Lines, string? Problem);
+
+    ElementReference file;
+    DotNetObjectReference<PayslipView>? self;
+    List<Shift> foundShifts = [];
+    int? progress;
+    bool needsPassword;
+    string? password, message;
+
+    static string Text(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    Task Set(Action<decimal> change, object? value)
     {
-        decimal.TryParse(value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var hours);
-        slip.Hours[percent] = Math.Max(0, hours);
+        decimal.TryParse(value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number);
+        change(Math.Max(0, number));
         return S.Save();
     }
+
+    RenderFragment Row(string name, string hebrew, string why, decimal? expected, decimal actual, Action<decimal> change) =>
+        @<tr>
+            <th scope="row">@name <span lang="he">@hebrew</span><small>@why</small></th>
+            <td>@(expected?.ToString("N0") ?? "–")</td>
+            <td>
+                <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="@name" value="@Text(actual)" @onchange="e => Set(change, e.Value)" />
+                @if (expected is { } should && actual > 0)
+                {
+                    // Small gaps are normal: benefits and yearly corrections change the taxable sum.
+                    decimal gap = actual - should;
+                    bool far = Math.Abs(gap) > Math.Max(20, should * .1m);
+                    <small class="@(far && gap > 0 ? "error" : "")">@(!far ? S.T("منطقي", "Fits") : gap > 0 ? S.T($"أعلى بـ {gap:N0}", $"{gap:N0} more") : S.T($"أقل بـ {-gap:N0}", $"{-gap:N0} less"))</small>
+                }
+            </td>
+        </tr>;
+
+    [JSInvokable]
+    public void ReadProgress(int percent)
+    {
+        progress = percent;
+        StateHasChanged();
+    }
+
+    async Task ReadFile()
+    {
+        message = null;
+        foundShifts = [];
+        progress = 0;
+        StateHasChanged();
+        self ??= DotNetObjectReference.Create(this);
+        var read = await JS.InvokeAsync<FileText>("app.read", file, password, self);
+        progress = null;
+        bool triedPassword = needsPassword && !string.IsNullOrEmpty(password);
+        password = null;
+        needsPassword = read.Problem == "password";
+        if (needsPassword)
+        {
+            if (triedPassword) message = S.T("كلمة السر مش زابطة.", "That password is not right.");
+            return;
+        }
+        if (read.Lines is null)
+        {
+            if (read.Problem != "empty") message = S.T("ما قدرنا نفتح هالملف. جرب صورة أو PDF تاني.", "We could not open this file. Try another photo or PDF.");
+            return;
+        }
+
+        foundShifts = TimesheetReader.Read(read.Lines, S.Month);
+        if (foundShifts.Count >= 3) return;
+        foundShifts = [];
+        await UsePayslip(PayslipReader.Read(read.Lines, S.State.AgreedRate));
+    }
+
+    async Task UsePayslip(PayslipReading r)
+    {
+        decimal?[] sums = [r.Gross, r.Net, r.IncomeTax, r.NationalInsurance, r.Health, r.Pension];
+        if (r.Hours.Count == 0 && sums.All(a => a is null))
+        {
+            message = S.T("ما لقينا أرقام واضحة. صوّر الورقة من فوق، بضو منيح، وبدون طوي. أو عبّي الأرقام بإيدك.", "No clear numbers found. Take the photo from above, in good light, with the page flat. Or type the numbers in.");
+            return;
+        }
+        if (r.Month is { } m) S.Month = m;
+        var slip = S.State.SlipFor(S.Month);
+        // What was not found stays as it was.
+        if (r.Hours.Count > 0) slip.Hours = AppState.Percents.ToDictionary(p => p, p => r.Hours.GetValueOrDefault(p));
+        if (r.Rate is { } rate) slip.Rate = rate;
+        slip.Gross = r.Gross ?? slip.Gross;
+        slip.Net = r.Net ?? slip.Net;
+        slip.IncomeTax = r.IncomeTax ?? slip.IncomeTax;
+        slip.NationalInsurance = r.NationalInsurance ?? slip.NationalInsurance;
+        slip.Health = r.Health ?? slip.Health;
+        slip.Pension = r.Pension ?? slip.Pension;
+        int blank = sums.Count(a => a is null) + (r.Hours.Count == 0 ? 1 : 0);
+        message = S.T($"قرأنا قسيمة {S.MonthName(S.Month)}. تأكد من الأرقام تحت قبل ما تعتمد عليها.", $"Read the payslip of {S.MonthName(S.Month)}. Check the numbers below before you rely on them.")
+            + (blank > 0 ? S.T($" اللي ما لقيناه: {blank}، عبّيه بإيدك.", $" Not found: {blank}. Type those in.") : "");
+        await S.Save();
+    }
+
+    async Task AddShifts()
+    {
+        var taken = S.State.Entries.Select(e => e.Date).ToHashSet();
+        var fresh = foundShifts.Where(s => !taken.Contains(DateOnly.FromDateTime(s.Start))).ToList();
+        int skipped = foundShifts.Count - fresh.Count;
+        var before = S.State.Entries.ToList();
+        S.State.Entries.AddRange(fresh.Select(s => new Entry { Date = DateOnly.FromDateTime(s.Start), Start = TimeOnly.FromDateTime(s.Start), End = TimeOnly.FromDateTime(s.End), BreakMinutes = s.BreakMinutes }));
+        try
+        {
+            await S.Save();
+            S.Month = DateOnly.FromDateTime(foundShifts[0].Start);
+            message = S.T($"انضافوا: {fresh.Count}.", $"Added: {fresh.Count}.") + (skipped > 0 ? S.T($" أيام مسجلة من قبل وما غيرناها: {skipped}.", $" Days already saved, left as they were: {skipped}.") : "");
+            foundShifts = [];
+        }
+        catch (ArgumentException)
+        {
+            S.State.Entries = before;
+            message = S.T("في ورديات بتتداخل مع بعض، فما ضفنا إشي. سجلهم بإيدك من التقويم.", "Some shifts overlap, so nothing was added. Enter them in the calendar.");
+        }
+    }
+
+    public void Dispose() => self?.Dispose();
 }

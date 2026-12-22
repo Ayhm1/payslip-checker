@@ -20,5 +20,34 @@
       "type": "image/png",
       "sizes": "192x192"
     }
+  ],
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
+  "shortcuts": [
+    {
+      "name": "بلش / خلص نهاري",
+      "short_name": "نهاري",
+      "url": "./?do=shift",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "بداية / نهاية العطلة",
+      "short_name": "العطلة",
+      "url": "./?do=rest",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

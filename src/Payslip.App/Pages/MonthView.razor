@@ -9,6 +9,7 @@
     <MonthPicker Moved="ShowMonth" />
     <p class="total"><bdi dir="ltr">@Store.Money(month.Sum(Pay))</bdi></p>
     <p>@S.T($"الورديات: {month.Count}، الساعات: {Store.Clock(minutes)}. قبل الضريبة.", $"Shifts: {month.Count}. Hours: {Store.Clock(minutes)}. Before tax.")</p>
+    <ShiftClock Changed="OpenDay" />
 </div>
 
 @if (S.State.AgreedRate <= 0)
@@ -124,6 +125,12 @@
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         Select(today.Year == First.Year && today.Month == First.Month ? today : First);
+    }
+
+    void OpenDay(DateOnly date)
+    {
+        S.Month = new(date.Year, date.Month, 1);
+        Select(date);
     }
 
     void Select(DateOnly date)

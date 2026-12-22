@@ -16,6 +16,22 @@ Private sector only. Source: Kol Zchut guides, read on 22 December 2026. They ar
 
 Tests named `KolZchut_*` copy the inputs and results of worked examples on these pages.
 
+## Deductions, 2026
+
+| Rule | Value |
+|---|---|
+| Income tax, monthly | 10% to 7,010; 14% to 10,060; 20% to 19,000; 31% to 25,100; 35% to 46,690; 47% to 60,130; then 50% |
+| Credit point | 242 a month. The app starts at 2.25 points |
+| Pension credit | 35% of the pension paid, counted up to 7% of a salary of up to 9,700 |
+| National insurance | 1.04% to 7,703, then 7% up to 51,910 |
+| Health insurance | 3.23% to 7,703, then 5.17% up to 51,910 |
+
+Sources are Israeli calculators and accountants, not the Tax Authority: [simplecalc](https://simplecalc.co.il/guides/tax-brackets),
+[findlaw](https://findlaw.co.il/calc/income-tax), [bizportal](https://www.bizportal.co.il/additives/3176/nw-tax.html),
+[adircpa](https://adircpa.com/numbers/bituach-leumi-rates). The tests copy their worked examples.
+
+The estimate looks at one month alone. Tax is really corrected over the year, and benefits such as meals raise the taxed sum.
+
 ## Assumptions we made
 
 - A shift that crosses midnight belongs to the day and week in which it starts. The guides do not say.
@@ -27,7 +43,7 @@ Tests named `KolZchut_*` copy the inputs and results of worked examples on these
 ## Not covered
 
 Public sector, hotels, entertainment halls, sector agreements (some pay a night premium), holidays, monthly salaried workers,
-managers and others excluded from the law, travel, pension, tax, minimum wage, clock-change nights.
+managers and others excluded from the law, travel, minimum wage, clock-change nights.
 
 [A]: https://www.kolzchut.org.il/he/גמול_עבור_שעות_נוספות
 [B]: https://www.kolzchut.org.il/he/עבודה_במשמרת_לילה

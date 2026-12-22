@@ -8,6 +8,10 @@ your shift, and see at once what it is worth and why. At the end of the month, c
 It is an estimate before tax, not legal advice. Hebrew overtime calculators already exist. This one speaks Arabic, handles a whole
 month with weeks that cross into it, and compares the result with the payslip.
 
+- **Clock:** one tap starts the day, the next one ends it and saves the shift. It also works from a home screen shortcut.
+- **Reader:** choose a photo or PDF of a payslip or an hours sheet. It is read on the phone and never uploaded.
+- **Deductions:** income tax, national insurance and health insurance are compared with what the 2026 rates give.
+
 ## Run it
 
 Needs the .NET 10 SDK.
@@ -24,6 +28,12 @@ dotnet test
 | `src/Payslip.Core/LaborRules.cs` | The legal numbers, what counts as a night shift, when rest time is |
 | `src/Payslip.Core/OvertimeCalculator.cs` | Walks each worked minute and picks its percent |
 | `src/Payslip.Core/PayslipComparer.cs` | Compares hours owed with hours on the payslip |
+| `src/Payslip.Core/PayslipReader.cs` | Finds hours and deductions in the text of a payslip. Hours count only when hours x rate = amount |
+| `src/Payslip.Core/TimesheetReader.cs` | Finds shifts in the text of an hours sheet |
+| `src/Payslip.Core/TaxRules.cs` | Expected income tax, national and health insurance |
 | `src/Payslip.App` | The phone app, in Arabic and English (Blazor WebAssembly) |
+
+Photos are read with two Tesseract models: Hebrew for the words, English for the numbers, because the Hebrew model misread most
+digits in our samples. The samples were invented payslips. Real ones have not been tried, so check what was read.
 
 Rules, sources, assumptions and gaps are in [docs/rules.md](docs/rules.md).

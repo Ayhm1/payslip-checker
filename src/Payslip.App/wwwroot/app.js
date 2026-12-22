@@ -1,17 +1,164 @@
 // Browser features Blazor cannot reach by itself.
 let installPrompt;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e;
+    showBubble();
+});
+addEventListener('appinstalled', () => { installPrompt = undefined; showBubble(); });
 
 // Ask the browser not to clear saved shifts when the phone runs low on space.
 navigator.storage?.persist?.();
 
+const bubble = () => document.getElementById('install');
+
+function showBubble() {
+    const el = bubble();
+    if (!el) return;
+    el.hidden = !installPrompt;
+    if (!el.hidden) setTimeout(() => el.classList.add('tucked'), 6000);
+}
+
+// The bubble follows the finger, then slides into the nearest side of the screen.
+function makeDraggable(el) {
+    let from = null, moved = false;
+    el.addEventListener('pointerdown', e => {
+        const box = el.getBoundingClientRect();
+        from = { x: e.clientX - box.left, y: e.clientY - box.top, startX: e.clientX, startY: e.clientY };
+        moved = false;
+        el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', e => {
+        if (!from) return;
+        if (!moved && Math.hypot(e.clientX - from.startX, e.clientY - from.startY) < 8) return;
+        moved = true;
+        el.classList.add('dragging');
+        el.classList.remove('tucked');
+        el.style.left = e.clientX - from.x + 'px';
+        el.style.right = 'auto';
+        place(e.clientY - from.y);
+    });
+    const drop = () => {
+        if (!from) return;
+        from = null;
+        if (!moved) return;
+        const box = el.getBoundingClientRect(), left = box.left + box.width / 2 < innerWidth / 2;
+        el.classList.remove('dragging');
+        el.classList.toggle('left', left);
+        el.style.left = el.style.right = '';
+        el.classList.add('tucked');
+    };
+    const place = y => el.style.top = Math.max(8, Math.min(innerHeight - 150, y)) + 'px';
+    el.addEventListener('pointerup', drop);
+    el.addEventListener('pointercancel', drop);
+    el.addEventListener('click', () => {
+        if (moved) moved = false;
+        else if (el.classList.contains('tucked')) el.classList.remove('tucked');
+        else app.install();
+    });
+}
+
+const lib = name => new URL('lib/' + name, document.baseURI).href;
+
+async function readWords(language, image, progress) {
+    const { createWorker } = await import(lib('tesseract.esm.min.js')).then(m => m.default ?? m);
+    const worker = await createWorker(language, 1, {
+        workerPath: lib('worker.min.js'), corePath: lib('tesseract-core-simd-lstm.wasm.js'), langPath: lib('').slice(0, -1),
+        workerBlobURL: false, gzip: false, cacheMethod: 'none',
+        logger: m => m.status === 'recognizing text' && progress(m.progress),
+    });
+    try {
+        // Mode 6, one block of text, keeps each table row on one line.
+        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+        const { data } = await worker.recognize(image, {}, { blocks: true });
+        return data.blocks.flatMap(b => b.paragraphs).flatMap(p => p.lines);
+    } finally {
+        await worker.terminate();
+    }
+}
+
+// The Hebrew model misreads most digits and the English one reads them well,
+// so the words come from the first and the numbers from the second.
+async function readImage(image, progress) {
+    const [hebrew, english] = await Promise.all([readWords('heb', image, () => { }), readWords('eng', image, progress)]);
+    const lines = hebrew.map(l => ({ ...middle(l), words: l.words.filter(w => /[\u05d0-\u05ea]/.test(w.text)) }));
+    for (const line of english) {
+        const numbers = line.words.filter(w => !/[a-z]/i.test(w.text)).map(w => ({ ...w, text: w.text.replace(/^[^\d%]+|[^\d%]+$/g, '') })).filter(w => /^[\d.,:/%-]*\d[\d.,:/%-]*$/.test(w.text));
+        if (!numbers.length) continue;
+        const { y, height } = middle(line);
+        const same = lines.filter(l => Math.abs(l.y - y) < height / 2).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
+        if (same) same.words.push(...numbers);
+        else lines.push({ y, height, words: numbers });
+    }
+    return lines.sort((a, b) => a.y - b.y).map(l => l.words.sort((a, b) => b.bbox.x0 - a.bbox.x0).map(w => w.text).join(' '));
+}
+
+const middle = ({ bbox }) => ({ y: (bbox.y0 + bbox.y1) / 2, height: bbox.y1 - bbox.y0 });
+
+async function photoToCanvas(file) {
+    const photo = await createImageBitmap(file);
+    // Small text needs about 2000 pixels across; more only makes it slower.
+    const scale = Math.min(3, 2000 / Math.min(photo.width, photo.height));
+    const canvas = Object.assign(document.createElement('canvas'), { width: photo.width * scale, height: photo.height * scale });
+    const draw = canvas.getContext('2d');
+    draw.filter = 'grayscale(1) contrast(1.3)';
+    draw.drawImage(photo, 0, 0, canvas.width, canvas.height);
+    return canvas;
+}
+
+async function readPdf(file, password, progress) {
+    const pdf = await import(lib('pdf.min.mjs'));
+    pdf.GlobalWorkerOptions.workerSrc = lib('pdf.worker.min.mjs');
+    const doc = await pdf.getDocument({ data: await file.arrayBuffer(), password: password || undefined, isEvalSupported: false }).promise;
+    const lines = [];
+    try {
+        for (let n = 1; n <= Math.min(doc.numPages, 4); n++) {
+            const page = await doc.getPage(n);
+            const items = (await page.getTextContent()).items.filter(i => i.str?.trim());
+            if (items.length > 10) {
+                lines.push(...rows(items));
+                continue;
+            }
+            const viewport = page.getViewport({ scale: 2.5 });
+            const canvas = Object.assign(document.createElement('canvas'), { width: viewport.width, height: viewport.height });
+            await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+            lines.push(...await readImage(canvas, progress));
+        }
+    } finally {
+        await doc.loadingTask.destroy();
+    }
+    return lines;
+}
+
+// A PDF holds loose pieces of text: join the ones at the same height, right to left.
+function rows(items) {
+    const found = [];
+    for (const item of items) {
+        const [x, y] = item.transform.slice(4), row = found.find(r => Math.abs(r.y - y) < 3);
+        if (row) row.items.push({ x, text: item.str });
+        else found.push({ y, items: [{ x, text: item.str }] });
+    }
+    return found.sort((a, b) => b.y - a.y).map(r => r.items.sort((a, b) => b.x - a.x).map(i => i.text).join(' '));
+}
+
 window.app = {
+    ready() {
+        makeDraggable(bubble());
+        showBubble();
+    },
+    forgetQuery() {
+        history.replaceState(null, '', location.pathname);
+    },
+    vibrate() {
+        navigator.vibrate?.(40);
+    },
     async install() {
         if (matchMedia('(display-mode: standalone)').matches) return 'installed';
         if (!installPrompt) return 'manual';
         installPrompt.prompt();
         const { outcome } = await installPrompt.userChoice;
         installPrompt = undefined;
+        showBubble();
         return outcome === 'accepted' ? 'installed' : 'dismissed';
     },
     download(name, text) {
@@ -19,5 +166,18 @@ window.app = {
         const link = Object.assign(document.createElement('a'), { href: url, download: name });
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
+    },
+    /** Returns the text lines of the chosen photo or PDF. Everything runs on this phone. */
+    async read(input, password, dotnet) {
+        const file = input.files[0];
+        if (!file) return { problem: 'empty' };
+        const progress = p => dotnet.invokeMethodAsync('ReadProgress', Math.round(p * 100));
+        try {
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+            return { lines: isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress) };
+        } catch (e) {
+            console.info('Could not read the file:', e?.message);
+            return { problem: e?.name === 'PasswordException' ? 'password' : 'unreadable' };
+        }
     },
 };
