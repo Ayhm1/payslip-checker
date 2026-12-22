@@ -22,7 +22,7 @@ open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
 adb shell settings put global hide_error_dialogs 1; sleep 20
 adb install -r out/apk/$app-Signed.apk
 open; find_text 'أجر الساعة'
-tap 'الشهر'; sleep 2; shot 3-month
+adb shell input tap 900 2240; sleep 2; shot 3-month
 adb shell input swipe 500 1800 500 900; sleep 2; shot 4-scrolled
 tap 'الثلاثاء 8'; sleep 3; shot 5-day
 find_text 'اشتغلت' || true
