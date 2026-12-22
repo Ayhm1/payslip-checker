@@ -3,6 +3,7 @@ using Android.Appwidget;
 using Android.Content;
 using Android.Graphics;
 using Android.OS;
+using Android.Util;
 using Android.Views;
 using Android.Widget;
 
@@ -32,12 +33,21 @@ public class Widget : AppWidgetProvider
 
     public static void Draw(Context context) => AppWidgetManager.GetInstance(context)!.UpdateAppWidget(Component(context), View(context));
 
-    public static RemoteViews View(Context context)
+    /// <summary>From Android 12 the launcher picks the layout that fits the widget's size.</summary>
+    public static RemoteViews View(Context context) => OperatingSystem.IsAndroidVersionAtLeast(31)
+        ? new RemoteViews(new Dictionary<SizeF, RemoteViews>
+        {
+            [new SizeF(180, 70)] = View(context, Resource.Layout.widget),
+            [new SizeF(180, 190)] = View(context, Resource.Layout.widget_tall),
+        })
+        : View(context, Resource.Layout.widget);
+
+    static RemoteViews View(Context context, int layout)
     {
         var clock = new Clock(context);
         bool working = clock.WorkingSince is not null;
         var since = clock.WorkingSince ?? clock.RestingSince;
-        var view = new RemoteViews(context.PackageName, Resource.Layout.widget);
+        var view = new RemoteViews(context.PackageName, layout);
 
         view.SetTextViewText(Resource.Id.status, since is { } start
             ? (working ? clock.Text("بالشغل من", "Working since") : clock.Text("بالعطلة من", "Resting since")) + $" {start:HH:mm}"
