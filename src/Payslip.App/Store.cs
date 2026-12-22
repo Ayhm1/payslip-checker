@@ -153,7 +153,8 @@ public class Store(IJSRuntime js)
         string times = T($"{DayName(start.DayOfWeek)} {start:d/M} من {start:HH:mm} لـ {now:HH:mm}", $"{DayName(start.DayOfWeek)} {start:d/M}, {start:HH:mm}–{now:HH:mm}");
         if (length < TimeSpan.FromMinutes(1))
         {
-            int seconds = (int)(end - running).TotalSeconds;
+            // Below zero when the phone's clock was set back.
+            int seconds = Math.Max(0, (int)(end - running).TotalSeconds);
             Notice = T($"العدّاد اشتغل {seconds} ثانية. أقل من دقيقة ما بينحسب، فما تسجل إشي. من دقيقة وطالع بيتسجل لحاله.", $"The clock ran for {seconds} seconds. Under a minute does not count, so nothing was saved. From one minute up it is saved by itself.");
         }
         else if (length > TimeSpan.FromHours(24))
