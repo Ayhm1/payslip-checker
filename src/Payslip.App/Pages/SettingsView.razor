@@ -5,6 +5,7 @@
 @{
     var st = S.State;
     var restEve = (DayOfWeek)(((int)st.RestDay + 6) % 7);
+    int savedEndDay = ((int)st.RestStart.ToTimeSpan().TotalMinutes + st.RestMinutes) / 1440;
     // Any week works for showing when the rest ends.
     var restEnd = new DateTime(2026, 11, 1 + (int)restEve).Add(st.RestStart.ToTimeSpan()).AddMinutes(st.RestMinutes);
 }
@@ -61,15 +62,21 @@
     <div class="choices">
         @foreach (int d in new[] { 1, 2 })
         {
-            <button type="button" aria-pressed="@Pressed(restEnd.DayOfWeek == Later(restEve, d))" @onclick="() => EndRest(d, TimeOnly.FromDateTime(restEnd))">@S.DayName(Later(restEve, d))</button>
+            <button type="button" aria-pressed="@Pressed((endDay ?? savedEndDay) == d)" @onclick="() => endDay = d == savedEndDay ? null : d">@S.DayName(Later(restEve, d))</button>
         }
     </div>
-    <input type="time" aria-label="@S.T("ساعة نهاية العطلة", "Time the rest ends")" value="@restEnd.ToString("HH:mm")" @onchange="e => { if (TimeOnly.TryParse(e.Value?.ToString(), out var time)) return EndRest(restEnd.DayOfWeek == Later(restEve, 1) ? 1 : 2, time); return Task.CompletedTask; }" />
+    <input type="time" aria-label="@S.T("ساعة نهاية العطلة", "Time the rest ends")" value="@(endDay is null ? restEnd.ToString("HH:mm") : "")" @onchange="e => { if (TimeOnly.TryParse(e.Value?.ToString(), out var time)) return EndRest(endDay ?? savedEndDay, time); return Task.CompletedTask; }" />
+    @if (endDay is not null)
+    {
+        <p>@S.T("حط الساعة عشان ينحفظ اليوم الجديد.", "Set the hour to save the new day.")</p>
+    }
 </fieldset>
 <p>@S.T("هاي مش الساعة اللي لازم ترجع فيها. هاي الساعات اللي إذا اشتغلت فيها بتاخد زيادة 50%. متى رجعت عن جد بيتسجل من العدّاد أو من التقويم.", "This is not when you have to be back. It is the time in which work is paid 50% more. When you really went back is saved by the clock or in the calendar.")</p>
 @if (st.RestMinutes != LaborRules.RestHours * 60)
 {
-    <p class="ask">@S.T($"هيك العطلة {Store.Clock(st.RestMinutes)} ساعة. القانون 36، إلا إذا عند شغلك تصريح للورديات.", $"That makes {Store.Clock(st.RestMinutes)} hours. The law gives 36, unless your workplace has a shift-work permit.")
+    <p class="ask">@(st.RestMinutes < LaborRules.RestHours * 60
+        ? S.T($"هيك العطلة {Store.Clock(st.RestMinutes)} ساعة. القانون 36، إلا إذا عند شغلك تصريح. وقت أقصر يعني زيادة 50% أقل، بكل الشهور حتى القديمة.", $"That makes {Store.Clock(st.RestMinutes)} hours. The law gives 36, unless your workplace has a permit. Shorter means less time at +50%, in every month, past ones too.")
+        : S.T($"هيك العطلة {Store.Clock(st.RestMinutes)} ساعة، أكتر من الـ36 اللي بالقانون. خليها بس إذا مكتوبة بعقدك، لأنها بتزيد الحساب بكل الشهور.", $"That makes {Store.Clock(st.RestMinutes)} hours, more than the 36 in the law. Keep it only if your contract says so: it raises the pay in every month."))
         <button type="button" class="plain" @onclick="() => Set(() => st.RestEnd = null)">@S.T("رجّعها 36", "Back to 36")</button></p>
 }
 @if (!st.SixDayWeek)
@@ -137,8 +144,12 @@
 
     static DayOfWeek Later(DayOfWeek day, int days) => (DayOfWeek)(((int)day + days) % 7);
 
+    /// <summary>A day that was picked but has no hour yet, so it is not saved.</summary>
+    int? endDay;
+
     Task EndRest(int daysAfterEve, TimeOnly time) => Set(() =>
     {
+        endDay = null;
         S.State.RestEnd = daysAfterEve * 1440 + (int)time.ToTimeSpan().TotalMinutes;
         if (S.State.RestMinutes == LaborRules.RestHours * 60) S.State.RestEnd = null;
     });

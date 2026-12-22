@@ -15,7 +15,7 @@
             }
             @switch (tab)
             {
-                case 0: <MonthView @key="S.WidgetReads" @ref="month" GoToSettings="() => Open(2)" /> break;
+                case 0: <MonthView @ref="month" GoToSettings="() => Open(2)" /> break;
                 case 1: <PayslipView /> break;
                 default: <SettingsView GoToCalendar="() => tab = 0" /> break;
             }
@@ -75,7 +75,11 @@
 
     /// <summary>The app came back to the screen, so the widget may have been used meanwhile.</summary>
     [JSInvokable]
-    public Task BackOnScreen() => S.ReadWidget();
+    public async Task BackOnScreen()
+    {
+        bool saved = true;
+        if (await S.ReadWidget(async () => saved = month is null || await month.Leave()) && saved) month?.Reopen();
+    }
 
     public void Dispose()
     {

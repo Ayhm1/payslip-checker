@@ -48,11 +48,31 @@ else
     /// <summary>Tells the calendar which day to open.</summary>
     [Parameter] public EventCallback<DateOnly> Changed { get; set; }
 
+    /// <summary>Saves what is open in the calendar first. False when it is wrong and must be fixed.</summary>
+    [Parameter] public Func<Task<bool>> Before { get; set; } = () => Task.FromResult(true);
+
     readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
     ShiftPay? live;
     int pricedMinute = -1;
 
-    protected override void OnInitialized() => _ = Tick();
+    protected override void OnInitialized()
+    {
+        S.Changed += Refresh;
+        _ = Tick();
+    }
+
+    void Refresh()
+    {
+        live = S.LivePay(DateTime.Now);
+        StateHasChanged();
+    }
+
+    async Task<bool> Ready()
+    {
+        if (await Before()) return true;
+        S.Say(S.T("في غلط باليوم المفتوح تحت. صلّحه أول.", "The day open below has a mistake. Fix it first."));
+        return false;
+    }
 
     async Task Tick()
     {
@@ -71,17 +91,17 @@ else
 
     async Task Shift()
     {
+        if (!await Ready()) return;
         var day = DateOnly.FromDateTime(S.State.WorkingSince ?? DateTime.Now);
         await S.ToggleShift(DateTime.Now);
         sure = false;
-        pricedMinute = -1;
-        live = null;
         await JS.InvokeVoidAsync("app.vibrate");
         await Changed.InvokeAsync(day);
     }
 
     async Task Rest()
     {
+        if (!await Ready()) return;
         await S.ToggleRest(DateTime.Now);
         sure = false;
         await JS.InvokeVoidAsync("app.vibrate");
@@ -97,7 +117,6 @@ else
     async Task Move(ChangeEventArgs e)
     {
         if (!TimeOnly.TryParse(e.Value?.ToString(), out var time)) return;
-        pricedMinute = -1;
         await S.MoveStart(time, DateTime.Now);
     }
 
@@ -113,8 +132,6 @@ else
     {
         sure = !sure;
         if (sure) return Task.CompletedTask;
-        pricedMinute = -1;
-        live = null;
         return S.CancelClock();
     }
 
@@ -124,5 +141,9 @@ else
         return $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}";
     }
 
-    public void Dispose() => timer.Dispose();
+    public void Dispose()
+    {
+        S.Changed -= Refresh;
+        timer.Dispose();
+    }
 }

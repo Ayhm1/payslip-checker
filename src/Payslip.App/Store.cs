@@ -17,35 +17,41 @@ public class Store(IJSRuntime js)
     /// <summary>What the last tap on the clock did, in words.</summary>
     public string? Notice { get; set; }
 
-    /// <summary>The saved days before the last change, and the screen that made it. Only the last change can be undone.</summary>
-    List<Entry>? before;
-    List<Rest>? restsBefore;
+    /// <summary>Everything a change can touch, as it was before the change.</summary>
+    public record Snapshot(List<Entry> Entries, List<Rest> Rests, DateTime? WorkingSince, DateTime? RestingSince);
+
+    /// <summary>What Undo goes back to, and the screen that made the change. Only the last change can be undone.</summary>
+    Snapshot? before;
     public string? UndoFrom { get; private set; }
 
-    public void AllowUndo(List<Entry> entries, string from) => (before, restsBefore, UndoFrom) = (entries, null, from);
+    public Snapshot Now() => new(State.Entries.ToList(), State.Rests.ToList(), State.WorkingSince, State.RestingSince);
+
+    public void AllowUndo(Snapshot snapshot, string from) => (before, UndoFrom) = (snapshot, from);
 
     public Task Undo()
     {
-        State.Entries = before!;
-        State.Rests = restsBefore ?? State.Rests;
-        Notice = null;
-        ForgetUndo();
+        (State.Entries, State.Rests, State.WorkingSince, State.RestingSince) = before!;
+        Say(null);
         return Save();
     }
 
-    void ForgetUndo() => (before, restsBefore, UndoFrom) = (null, null, null);
+    void ForgetUndo() => (before, UndoFrom) = (null, null);
+
+    /// <summary>A message with nothing to undo.</summary>
+    public void Say(string? notice)
+    {
+        ForgetUndo();
+        Notice = notice;
+    }
 
     /// <summary>Adds, changes or deletes a rest. Null means there was none, or none is left.</summary>
     public Task ChangeRest(Rest? old, Rest? now)
     {
-        (before, restsBefore, UndoFrom) = (State.Entries.ToList(), State.Rests.ToList(), "rest");
+        AllowUndo(Now(), "rest");
         if (old is not null) State.Rests.Remove(old);
         if (now is not null) State.Rests.Add(now);
         return Save();
     }
-
-    /// <summary>Goes up when the widget changed something, so an open day is opened again.</summary>
-    public int WidgetReads { get; private set; }
 
     /// <summary>Raised when something outside the current screen must redraw, such as the language.</summary>
     public event Action? Changed;
@@ -84,20 +90,24 @@ public class Store(IJSRuntime js)
     /// <summary>One tap starts the day, the next one ends it and saves the shift.</summary>
     public async Task ToggleShift(DateTime now)
     {
+        var was = Now();
+        Say(null);
         if (State.WorkingSince is not { } running)
         {
             State.WorkingSince = Second(now);
             Notice = EndRest(now);
+            if (Notice is not null) AllowUndo(was, "clock");
             await Save();
             return;
         }
+        AllowUndo(was, "clock");
 
         State.WorkingSince = null;
         // The clock counts from the second of the tap. Shifts are saved in whole minutes.
         var start = Minute(running);
         now = Minute(now);
         var length = now - start;
-        string times = T($"من {start:HH:mm} لـ {now:HH:mm}", $"{start:HH:mm}–{now:HH:mm}");
+        string times = T($"{DayName(start.DayOfWeek)} {start:d/M} من {start:HH:mm} لـ {now:HH:mm}", $"{DayName(start.DayOfWeek)} {start:d/M}, {start:HH:mm}–{now:HH:mm}");
         if (length < TimeSpan.FromMinutes(1))
         {
             Notice = T("أقل من دقيقة، فما سجلنا وردية.", "Less than a minute, so no shift was saved.");
@@ -110,7 +120,6 @@ public class Store(IJSRuntime js)
         {
             int pause = length < TimeSpan.FromHours(6) ? 0 : State.Entries.Where(e => !e.IsDayOff).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
             var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = pause };
-            var saved = State.Entries.ToList();
             State.Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
             // A repeated shift is only a plan, so the real times replace it.
             var planned = State.Entries.Where(e => e.Planned && e.ToShift() is var s && s.Start < now && start < s.End).ToList();
@@ -120,7 +129,6 @@ public class Store(IJSRuntime js)
             {
                 await Save();
                 Notice = T($"تسجلت: {times}، مع استراحة {pause} دقيقة. إذا مش زابط عدّلها من يومها بالتقويم.", $"Saved: {times}, with a {pause}-minute break. Wrong? Change it on its day in the calendar.");
-                AllowUndo(saved, "clock");
                 if (length > TimeSpan.FromHours(14)) Notice += "\n" + T($"المدة {Clock((int)length.TotalMinutes)} ساعة. نسيت العدّاد شغال؟", $"That is {Clock((int)length.TotalMinutes)} hours. Was the clock left running?");
                 if (planned.Count > 0)
                 {
@@ -131,7 +139,7 @@ public class Store(IJSRuntime js)
             }
             catch (ArgumentException)
             {
-                State.Entries = saved;
+                State.Entries = was.Entries;
                 Notice = T($"في وردية مسجلة بنفس الوقت ({times})، فما سجلنا هاي.", $"Another shift is already saved at that time ({times}), so this one was not.");
             }
         }
@@ -141,14 +149,16 @@ public class Store(IJSRuntime js)
     /// <summary>Times the weekly rest. The pay still follows the hour in the contract, not this clock.</summary>
     public Task ToggleRest(DateTime now)
     {
+        var was = Now();
+        Say(null);
         if (State.RestingSince is not null)
         {
             Notice = EndRest(now);
+            AllowUndo(was, "clock");
         }
         else if (State.WorkingSince is null)
         {
             State.RestingSince = Second(now);
-            Notice = null;
         }
         else Notice = T("خلص نهارك أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
         return Save();
@@ -160,14 +170,17 @@ public class Store(IJSRuntime js)
         State.RestingSince = null;
         var rest = new Rest(Minute(start), Minute(now));
         if (rest.From >= rest.To) return T("العطلة أقل من دقيقة، فما سجلناها.", "The rest was under a minute, so it was not saved.");
-        ForgetUndo();
         State.Rests.Add(rest);
+        // A shift added by hand meanwhile makes it shorter.
+        rest = State.RealRests().FirstOrDefault(r => r.Saved == rest).Real;
+        if (rest is null) return null;
         return T($"تسجلت العطلة من {When(rest.From)} لـ {When(rest.To)}.", $"Rest saved: {When(rest.From)} to {When(rest.To)}.") + " " + RestLength(rest);
     }
 
     public string RestLength(Rest rest)
     {
         int minutes = (int)(rest.To - rest.From).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
+        if (rest.To > rest.From.AddDays(7)) return T("أكتر من أسبوع. نسيت العدّاد شغال؟ عدّل الأوقات من يومها بالتقويم.", "That is over a week. Was the clock left running? Change the times on its day in the calendar.");
         return missing > 0
             ? T($"ارتحت {Clock(minutes)} ساعة. القانون بيعطيك 36 ورا بعض، يعني ناقصك {Clock(missing)}.", $"You rested {Clock(minutes)} hours. The law gives 36 in a row, so {Clock(missing)} are missing.")
             : T($"ارتحت {Clock(minutes)} ساعة. تمام، القانون بيعطيك 36.", $"You rested {Clock(minutes)} hours. Good, the law gives 36.");
@@ -178,49 +191,66 @@ public class Store(IJSRuntime js)
     /// <summary>For someone who forgot to tap on time: moves the start of the running clock.</summary>
     public Task MoveStart(TimeOnly time, DateTime now)
     {
-        DateTime Moved(DateTime start) => start.Date + time.ToTimeSpan() is var moved && moved > now ? moved.AddDays(-1) : moved;
-        if (State.WorkingSince is { } work) State.WorkingSince = Moved(work);
+        // Nearest to the old start, so 01:00 instead of 22:00 is the next day and not the one before.
+        DateTime Moved(DateTime start) => new[] { -1, 0, 1 }.Select(d => start.Date.AddDays(d) + time.ToTimeSpan()).Where(t => t <= now).MinBy(t => (t - start).Duration());
+        if (State.WorkingSince is { } work)
+        {
+            var moved = Moved(work);
+            State.WorkingSince = moved;
+            // The rest that ended when this shift started moves with it.
+            State.Rests = State.Rests.Select(r => r.To == Minute(work) && r.From < moved ? r with { To = moved } : r).ToList();
+        }
         else if (State.RestingSince is { } rest) State.RestingSince = Moved(rest);
         return Save();
     }
 
     public Task CancelClock()
     {
+        // Cancelling a shift that was only just started also brings back the rest it ended.
+        if (UndoFrom == "clock" && State.WorkingSince is not null && before!.WorkingSince is null) return Undo();
+        AllowUndo(Now(), "clock");
         State.WorkingSince = State.RestingSince = null;
-        Notice = null;
+        Notice = T("انلغى العدّاد وما تسجل إشي.", "The clock was cancelled and nothing was saved.");
         return Save();
     }
 
     bool readingWidget;
 
-    /// <summary>Saves what was tapped on the home screen widget while the app was closed.</summary>
-    public async Task ReadWidget()
+    /// <summary>Saves what was tapped on the home screen widget while the app was closed. The open day is saved first.</summary>
+    public async Task<bool> ReadWidget(Func<Task>? first = null)
     {
         // Two calls at once would save the same tap twice.
-        if (readingWidget) return;
+        if (readingWidget) return false;
         readingWidget = true;
         try
         {
-            foreach (string tap in await js.InvokeAsync<string[]>("app.widgetTaps"))
+            var taps = await js.InvokeAsync<string[]>("app.widgetTaps");
+            if (taps.Length == 0) return false;
+            if (first is not null) await first();
+            var notices = new List<string>();
+            foreach (string tap in taps)
             {
                 var time = DateTime.Parse(tap[(tap.IndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
                 await (tap.StartsWith("shift") ? ToggleShift(time) : ToggleRest(time));
                 await js.InvokeVoidAsync("app.widgetTapSaved");
-                WidgetReads++;
+                if (Notice is not null) notices.Add(Notice);
             }
+            // Undo takes back one tap, so it is not offered beside the messages of several.
+            if (notices.Count > 1) Say(string.Join("\n", notices));
+            else Notice = notices.FirstOrDefault();
+            return true;
         }
         finally
         {
             readingWidget = false;
-            if (WidgetReads > 0) Changed?.Invoke();
         }
     }
 
-    /// <summary>A day counts as rest when its noon falls inside a timed rest.</summary>
+    /// <summary>Some part of the day was rest.</summary>
     public bool Rested(DateOnly date)
     {
-        var noon = date.ToDateTime(new(12, 0));
-        return State.RealRests().Any(r => r.From <= noon && noon < r.To) || State.RestingSince <= noon && noon < DateTime.Now;
+        DateTime from = date.ToDateTime(default), to = from.AddDays(1);
+        return State.RealRests().Any(r => r.Real.From < to && from < r.Real.To) || State.RestingSince < to && from <= DateTime.Now;
     }
 
     /// <summary>What the running shift is worth so far, before any break. Null in its first minute.</summary>

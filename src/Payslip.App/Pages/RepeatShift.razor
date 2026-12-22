@@ -76,7 +76,7 @@
         // The open day is saved by itself, so take the hours before it is opened again.
         var pattern = Pattern;
         if (!await Before()) return;
-        var before = S.State.Entries.ToList();
+        var before = S.Now();
         added = Dates().Where(d => !Taken(d)).Select(d => new Entry
         {
             Date = d, Start = pattern.Start, End = pattern.End, BreakMinutes = pattern.BreakMinutes, IsDayOff = pattern.IsDayOff, Planned = !pattern.IsDayOff,
@@ -90,7 +90,7 @@
         }
         catch (ArgumentException)
         {
-            S.State.Entries = before;
+            S.State.Entries = before.Entries;
             added = [];
             error = S.T("في يوم وقته بيتداخل مع وردية مسجلة، أو الاستراحة أطول من الوردية. ما ضفنا إشي.", "One of the days overlaps a saved shift, or the break is longer than the shift. Nothing was added.");
         }

@@ -1,4 +1,5 @@
 @inject Store S
+@implements IDisposable
 
 @{
     var month = S.ResultFor(S.Month).ToList();
@@ -18,7 +19,7 @@
     {
         <p>@S.T("بالبنك تقريباً", "In the bank, about") <b><bdi dir="ltr">₪@((gross - pension - taken.IncomeTax - taken.NationalInsurance - taken.Health).ToString("N0"))</bdi></b> @S.T("بعد الضريبة والتأمين وتقاعد 6%.", "after tax, insurance and 6% pension.")</p>
     }
-    <ShiftClock Changed="OpenDay" />
+    <ShiftClock Changed="OpenDay" Before="Leave" />
 </div>
 
 @if (S.State.AgreedRate <= 0)
@@ -41,11 +42,12 @@
         var date = First.AddDays(n);
         var pays = month.Where(r => DateOnly.FromDateTime(r.Shift.Start) == date).ToList();
         bool running = S.State.WorkingSince is { } since && DateOnly.FromDateTime(since) == date;
+        string resting = S.Rested(date) ? "resting" : "";
         bool off = S.State.Entries.Any(e => e.Date == date && e.IsDayOff);
-        <button type="button" class="@(running ? "running" : pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "")"
+        <button type="button" class="@(running ? "running" : pays.Any(p => p.IsNight) ? "night" : pays.Count > 0 ? "day" : off ? "off" : "") @resting"
                 aria-pressed="@(date == selected ? "true" : "false")" aria-label="@CellLabel(date, pays, off, running)" @onclick="() => Select(date)">
             @date.Day
-            <small>@(running ? S.State.WorkingSince!.Value.ToString("HH:mm") : pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : S.Rested(date) ? S.T("عطلة", "rest") : "")</small>
+            <small>@(running ? S.State.WorkingSince!.Value.ToString("HH:mm") : pays.Count > 0 ? pays.Sum(Pay).ToString("0") : off ? S.T("إجازة", "off") : resting != "" ? S.T("عطلة", "rest") : "")</small>
         </button>
     }
 </div>
@@ -53,7 +55,7 @@
 {
     <p class="ask">@gap</p>
 }
-<p class="legend"><b class="day"></b>@S.T("نهار", "Day") <b class="night"></b>@S.T("ليل", "Night") <b></b>@S.T("فاضي = ما اشتغلت", "Empty = not working")</p>
+<p class="legend"><b class="day"></b>@S.T("نهار", "Day") <b class="night"></b>@S.T("ليل", "Night") <b class="resting"></b>@S.T("عطلة", "Rest") <b></b>@S.T("فاضي = ما اشتغلت", "Empty = not working")</p>
 
 <section class="editor">
     <h2>@S.DayName(selected.DayOfWeek) <bdi>@selected.ToString("d/M")</bdi></h2>
@@ -143,7 +145,7 @@
         <button type="button" class="plain" @onclick="AddAnother">@S.T("وردية تانية بنفس اليوم", "Another shift on this day")</button>
     }
     }
-    <RestTimes Day="selected" />
+    <RestTimes Day="selected" @ref="rests" />
 </section>
 
 @if (month.Count > 0)
@@ -177,7 +179,22 @@
     decimal Pay(ShiftPay s) => S.Pay(s);
     static string Pressed(bool on) => on ? "true" : "false";
 
-    protected override Task OnInitializedAsync() => ShowMonth();
+    RestTimes? rests;
+
+    protected override Task OnInitializedAsync()
+    {
+        S.Changed += StateHasChanged;
+        return ShowMonth();
+    }
+
+    public void Dispose() => S.Changed -= StateHasChanged;
+
+    /// <summary>Shows the open day again after something else changed it.</summary>
+    public void Reopen()
+    {
+        Edit(OnDay.FirstOrDefault());
+        StateHasChanged();
+    }
 
     Task ShowMonth()
     {
@@ -207,7 +224,8 @@
     public async Task<bool> Leave()
     {
         if (Changed) await SaveDay();
-        return error is null;
+        StateHasChanged();
+        return error is null && (rests is null || await rests.Leave());
     }
 
     /// <summary>True when the day on screen differs from what was opened.</summary>
@@ -270,7 +288,7 @@
             return;
         }
         (draft.Start, draft.End) = (start ?? default, end ?? default);
-        var before = S.State.Entries.ToList();
+        var before = S.Now();
         draft.IsDayOff = kind == Kind.PaidOff;
         S.State.Entries.Remove(saved!);
         // Work and a day off cannot share a date, so a day off replaces the day and work replaces a day off.
@@ -288,11 +306,11 @@
         }
         catch (ArgumentException)
         {
-            S.State.Entries = before;
+            S.State.Entries = before.Entries;
             error = S.T("الوقت بيتداخل مع وردية تانية، أو الاستراحة أطول من الوردية.", "This overlaps another shift, or the break is longer than the shift.");
         }
     }
 
     string CellLabel(DateOnly date, List<ShiftPay> pays, bool off, bool running) =>
-        $"{S.DayName(date.DayOfWeek)} {date.Day}" + (running ? ", " + S.T("العدّاد شغال", "clock running") : "") + (pays.Count > 0 ? ", " + Store.Money(pays.Sum(Pay)) : off ? ", " + S.T("إجازة مدفوعة", "paid day off") : "");
+        $"{S.DayName(date.DayOfWeek)} {date.Day}" + (running ? ", " + S.T("العدّاد شغال", "clock running") : "") + (pays.Count > 0 ? ", " + Store.Money(pays.Sum(Pay)) : off ? ", " + S.T("إجازة مدفوعة", "paid day off") : "") + (S.Rested(date) ? ", " + S.T("عطلة", "rest") : "");
 }

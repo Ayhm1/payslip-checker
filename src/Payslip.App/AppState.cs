@@ -78,14 +78,14 @@ public class AppState
     public Dictionary<int, decimal>? PaidHours { get; set; }
 
     /// <summary>The rests without the hours that were worked in them, so a rest ends when the next shift starts.</summary>
-    public IEnumerable<Rest> RealRests()
+    public IEnumerable<(Rest Saved, Rest Real)> RealRests()
     {
         var shifts = Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).OrderBy(s => s.Start).ToList();
         foreach (var rest in Rests)
         {
             var from = shifts.Where(s => s.Start <= rest.From && rest.From < s.End).Select(s => s.End).FirstOrDefault(rest.From);
             var to = shifts.Where(s => from < s.Start && s.Start < rest.To || s.Start == from).Select(s => s.Start).FirstOrDefault(rest.To);
-            if (from < to) yield return rest with { From = from, To = to };
+            if (from < to) yield return (rest, new(from, to));
         }
     }
 

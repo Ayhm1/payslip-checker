@@ -3,13 +3,17 @@
 
 @{
     var midnight = Day.ToDateTime(default);
-    var rests = S.State.RealRests().Where(r => r.From < midnight.AddDays(1) && midnight < r.To).OrderBy(r => r.From).ToList();
+    var rests = S.State.RealRests().Where(r => r.Real.From < midnight.AddDays(1) && midnight < r.Real.To).OrderBy(r => r.Real.From).ToList();
 }
 <div class="rests">
-    @foreach (var rest in rests.Where(r => !open || r != shown))
+    @if (Running)
+    {
+        <p class="ask">@S.T($"العطلة بلشت {S.When(S.State.RestingSince!.Value)} ولسا شغالة. بتتسجل نهايتها لحالها لما تكبس «نهاية العطلة» أو «بلش اليوم».", $"Rest started {S.When(S.State.RestingSince!.Value)} and is still running. Its end is saved by itself when you tap \"End my rest\" or \"Start my day\".")</p>
+    }
+    @foreach (var (saved, rest) in rests.Where(r => !open || r.Saved != shown))
     {
         <p><b>@S.T("عطلة", "Rest")</b> @S.T($"من {S.When(rest.From)} لـ {S.When(rest.To)}.", $"{S.When(rest.From)} to {S.When(rest.To)}.") @S.RestLength(rest)
-            <button type="button" class="plain" @onclick="() => Open(rest)">@S.T("غيّرها", "Change")</button></p>
+            <button type="button" class="plain" @onclick="() => Open(saved, rest)">@S.T("غيّرها", "Change")</button></p>
     }
     @if (open)
     {
@@ -28,11 +32,11 @@
             <button type="button" class="plain error" @onclick="Delete">@S.T("احذفها", "Delete")</button>
         }
     }
-    else if (rests.Count == 0 && S.State.RestingSince is null)
+    else if (rests.Count == 0 && !Running)
     {
-        <button type="button" class="plain" @onclick="() => Open(null)">@S.T("سجّل عطلة بلشت بهاليوم", "Add a rest that started on this day")</button>
+        <button type="button" class="plain" @onclick="() => Open(null, null)">@S.T("سجّل عطلة بلشت بهاليوم", "Add a rest that started on this day")</button>
     }
-    @if (S.UndoFrom == "rest")
+    @if (S.UndoFrom == "rest" && !open)
     {
         <p role="status">@S.T("انحفظ التغيير بالعطلة.", "The rest was changed.") <button type="button" class="plain" @onclick="S.Undo">@S.T("تراجع", "Undo")</button></p>
     }
@@ -44,7 +48,7 @@
     DateOnly day;
     bool open;
     Rest? shown;
-    DateTime? from, to;
+    DateTime? from, to, openedFrom, openedTo;
     string? error;
 
     // A shift saved on this day can shorten the rest.
@@ -58,30 +62,41 @@
     }
 
     /// <summary>Opens a rest, or a new one between the shifts around this day. Unknown times stay empty.</summary>
-    void Open(Rest? rest)
+    void Open(Rest? saved, Rest? rest)
     {
-        (shown, error, open) = (rest, null, true);
+        (shown, error, open) = (saved, null, true);
         var shifts = S.State.Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).ToList();
         from = rest?.From ?? shifts.Where(s => DateOnly.FromDateTime(s.Start) == Day).Select(s => (DateTime?)s.End).Max() ?? Day.ToDateTime(S.State.RestStart);
         to = rest?.To ?? shifts.Where(s => from < s.Start && s.Start <= from.Value.AddDays(3)).Select(s => (DateTime?)s.Start).Min();
+        (openedFrom, openedTo) = (from, to);
     }
 
     async Task Save()
     {
         error = Problem();
         if (error is not null) return;
-        await S.ChangeRest(Saved(), new(from!.Value, to!.Value));
+        await S.ChangeRest(shown, new(from!.Value, to!.Value));
         open = false;
     }
 
     async Task Delete()
     {
-        await S.ChangeRest(Saved(), null);
+        await S.ChangeRest(shown, null);
         open = false;
     }
 
-    /// <summary>The saved rest behind the one on screen, which may be shorter because of a shift.</summary>
-    Rest? Saved() => shown is null ? null : S.State.Rests.First(r => r.From <= shown.From && shown.To <= r.To);
+    /// <summary>Saves what was changed on screen. False when it is wrong and still needs fixing.</summary>
+    public async Task<bool> Leave()
+    {
+        error = null;
+        if (open && (from != openedFrom || to != openedTo)) await Save();
+        if (error is null) open = false;
+        StateHasChanged();
+        return error is null;
+    }
+
+    /// <summary>The rest clock is counting and had started by the end of this day.</summary>
+    bool Running => S.State.RestingSince is { } since && DateOnly.FromDateTime(since) <= Day && Day <= DateOnly.FromDateTime(DateTime.Now);
 
     string? Problem()
     {
@@ -90,7 +105,7 @@
         if (to > from.Value.AddDays(7)) return S.T("أكتر من أسبوع. تأكد من التواريخ.", "That is over a week. Check the dates.");
         if (S.State.Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).FirstOrDefault(s => s.Start < to && from < s.End) is { } shift)
             return S.T($"في وردية مسجلة بهالوقت، من {S.When(shift.Start)} لـ {S.When(shift.End)}.", $"A shift is saved in that time, {S.When(shift.Start)} to {S.When(shift.End)}.");
-        if (S.State.RealRests().Any(r => r != shown && r.From < to && from < r.To)) return S.T("في عطلة تانية مسجلة بهالوقت.", "Another rest is saved in that time.");
+        if (S.State.RealRests().Any(r => r.Saved != shown && r.Real.From < to && from < r.Real.To)) return S.T("في عطلة تانية مسجلة بهالوقت.", "Another rest is saved in that time.");
         return null;
     }
 }
