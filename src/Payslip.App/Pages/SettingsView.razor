@@ -15,13 +15,9 @@
     <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
         <NumberBox Value="st.AgreedRate" Max="AppState.HighestRate" ValueChanged="ChangeRate" />
     </label>
-    @if (st.Entries.Count == 0)
+    @if (st.Entries.Count == 0 && st.AgreedRate > 0)
     {
-        <p class="intro">@S.T("سجّل وردياتك، وشوف كم إلك وليش، وإذا القسيمة ناقصة.", "Save your shifts, see what you are owed and why, and whether your payslip is short.")</p>
-        @if (st.AgreedRate > 0)
-        {
-            <button type="button" class="dark" @onclick="GoToCalendar">@S.T("كمّل عالتقويم", "Go to the calendar")</button>
-        }
+        <button type="button" class="dark" @onclick="GoToCalendar">@S.T("كمّل عالتقويم", "Go to the calendar")</button>
     }
 </div>
 <section class="card">

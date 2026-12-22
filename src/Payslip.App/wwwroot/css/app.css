@@ -37,6 +37,36 @@ button { min-height: 48px; font: inherit; color: inherit; cursor: pointer; -webk
 .main:disabled { color: var(--muted); background: var(--sunk); cursor: default; }
 .plain { margin-inline-end: 1.25rem; padding: 0; background: none; border: 0; text-decoration: underline; text-underline-offset: .3em; }
 
+/* The first screen. The loading page has the same circle, so one grows out of the other. */
+.welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100dvh; padding: 1.5rem 1.25rem; text-align: center; }
+.welcome > * { width: 100%; max-width: 22rem; }
+.welcome h1 { margin: 1.75rem 0 1.5rem; font-size: 1.9rem; font-weight: 800; line-height: 1.35; outline: none; }
+.welcome h1 span { display: block; }
+.welcome h1 [lang=en] { color: var(--muted); font-size: 1.3rem; font-weight: 600; }
+.welcome p { margin: 0 0 1rem; color: var(--muted); }
+.hello { position: relative; display: grid; place-items: center; width: 190px; aspect-ratio: 1; transition: width .45s cubic-bezier(.2, .8, .3, 1); }
+.chosen .hello { width: 112px; }
+.chosen h1 { margin: 1.25rem 0 .5rem; font-size: 1.6rem; }
+.hello b { display: grid; place-items: center; width: 74%; aspect-ratio: 1; font-size: 3.6rem; font-weight: 700; color: var(--on-work); background: radial-gradient(circle at 50% 42%, #ffc454, var(--work) 70%); border-radius: 50%; }
+.chosen .hello b { font-size: 2.2rem; }
+.hello svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 11; }
+.hello circle { stroke: var(--sunk); stroke-dasharray: var(--long, 100) 100; stroke-dashoffset: var(--from, 0); }
+.welcome .hello circle:first-child { stroke: light-dark(#dfe4eb, #222b37); }
+/* One working day going round: normal hours, then 125%, then 150%. */
+.hello .normal { --long: 67; stroke: var(--work); animation: fill .7s .1s both ease-in; }
+.hello .extra { --long: 17; --from: -67; stroke: var(--extra); animation: fill .25s .8s both linear; }
+.hello .high { --long: 16; --from: -84; stroke: var(--bad); animation: fill .3s 1.05s both ease-out; }
+.hello .load { stroke: var(--work); stroke-dasharray: var(--blazor-load-percentage, 0%) 100; }
+@keyframes fill { from { stroke-dasharray: 0 100; opacity: 0; } 1% { opacity: 1; } }
+.languages { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.languages button { min-height: 64px; font-size: 1.15rem; font-weight: 700; color: var(--card); background: var(--ink); border: 0; border-radius: 20px; }
+.welcome .wage { padding: .75rem 1rem; text-align: start; background: var(--card); border-radius: 20px; }
+.welcome .wage input { width: 7rem; }
+.welcome .plain { width: auto; margin: .75rem 0 0; color: var(--muted); }
+.welcome:not(.loading) > :not(.hello) { animation: arrive .4s both cubic-bezier(.2, .8, .3, 1); }
+@keyframes arrive { from { transform: translateY(14px); opacity: 0; } }
+.welcome ~ #install { display: none; }
+
 /* The clock */
 .clock { display: flex; flex-direction: column; align-items: center; padding: .75rem 0 1.25rem; text-align: center; }
 .clock p { margin: .15rem 1rem; color: var(--muted); font-size: .9rem; }

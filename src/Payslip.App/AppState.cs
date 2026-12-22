@@ -49,6 +49,8 @@ public class AppState
     public const decimal HighestRate = 1000;
 
     public bool English { get; set; }
+    /// <summary>The welcome was finished, so it is not shown again.</summary>
+    public bool Greeted { get; set; }
     /// <summary>The rate now. Earlier months may have an older one.</summary>
     public decimal AgreedRate { get; set; }
     public List<OldRate> OldRates { get; set; } = [];

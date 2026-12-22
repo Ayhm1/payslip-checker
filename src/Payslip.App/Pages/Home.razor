@@ -8,6 +8,12 @@
 @if (loaded)
 {
     <div class="app" lang="@(S.State.English ? "en" : "ar")" dir="@(S.State.English ? "ltr" : "rtl")">
+        @if (S.IsNew)
+        {
+            <Welcome Chosen="StateHasChanged" />
+        }
+        else
+        {
         <main>
             @if (S.DamagedData)
             {
@@ -34,9 +40,12 @@
             </div>
         }
         </div>
+        }
         <button type="button" id="install" hidden aria-label="@S.T("نزّل التطبيق", "Install the app")">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّلني", "Install")</span>
         </button>
+        @if (!S.IsNew)
+        {
         <nav>
             <button type="button" aria-current="@(tab == 0 ? "page" : null)" @onclick="() => Open(0)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5" /></svg>@S.T("الشهر", "Month")
@@ -48,6 +57,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>@S.T("شروطي", "My terms")
             </button>
         </nav>
+        }
     </div>
 }
 
@@ -77,7 +87,6 @@
             await JS.InvokeVoidAsync("app.vibrate");
         }
         await S.ReadWidget();
-        if (S.State.AgreedRate <= 0 && S.State.Entries.Count == 0 && S.State.WorkingSince is null && S.State.RestingSince is null) tab = 2;
         loaded = true;
         StateHasChanged();
         self = DotNetObjectReference.Create(this);

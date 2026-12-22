@@ -104,6 +104,9 @@ public class Store(IJSRuntime js)
     public IEnumerable<ShiftPay> ResultFor(DateOnly month) =>
         Result.Where(r => r.Shift.Start.Year == month.Year && r.Shift.Start.Month == month.Month);
 
+    /// <summary>Nothing was ever saved here, so the welcome comes first.</summary>
+    public bool IsNew => !State.Greeted && !DamagedData && State.AgreedRate <= 0 && State.Entries.Count == 0 && State.WorkingSince is null && State.RestingSince is null;
+
     public async Task Load()
     {
         var json = await js.InvokeAsync<string?>("app.load", Key);
@@ -335,7 +338,7 @@ public class Store(IJSRuntime js)
     public Task Clear()
     {
         ForgetUndo();
-        State = new AppState { English = State.English };
+        State = new AppState { English = State.English, Greeted = true };
         return Save();
     }
 
