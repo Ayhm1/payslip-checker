@@ -34,3 +34,14 @@ jobs:
           path: |
             out/apk/*-Signed.apk
             out/shots
+      - if: always()
+        run: |
+          pip install -q pillow --break-system-packages
+          python3 - <<'P'
+          import glob,io,base64
+          from PIL import Image
+          for f in sorted(glob.glob('out/shots/*.png')):
+              try: im=Image.open(f).convert('RGB').resize((432,960))
+              except Exception as e: print(f,e); continue
+              b=io.BytesIO(); im.save(b,'JPEG',quality=70); print('SHOT',f.split('/')[-1],base64.b64encode(b.getvalue()).decode())
+          P
