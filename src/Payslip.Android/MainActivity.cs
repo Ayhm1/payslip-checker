@@ -28,6 +28,7 @@ public class MainActivity : Activity
         base.OnCreate(state);
         PhotoProvider.FileFor(this).Delete();
 
+        WebView.SetWebContentsDebuggingEnabled(true);
         web = new WebView(this);
         web.Settings.JavaScriptEnabled = true;
         web.Settings.DomStorageEnabled = true;
