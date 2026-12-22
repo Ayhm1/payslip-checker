@@ -59,9 +59,12 @@ saved=$(adb shell cat /data/data/$app/files/state.json)
 echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
 
 # Back closes the open day before it leaves the app.
-adb shell input swipe 500 1800 500 900; sleep 1; tap 'الثلاثاء 5'; sleep 2; find_text 'اشتغلت'; shot 12-day
+# The message covers part of the calendar, so it is closed first.
+tap 'سكّر الرسالة'; sleep 1
+adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5'; sleep 2; find_text 'اشتغلت'; shot 12-day
 adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
-adb shell input tap $(find_text 'شروطي'); sleep 1; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
+# The settings tab, by its place, because other texts name it too.
+adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
 tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
 tap '(?i:save)'; sleep 3; shot 14-saved
 size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
