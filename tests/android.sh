@@ -25,6 +25,8 @@ adb logcat -c
 adb shell settings put global hide_error_dialogs 1
 open
 find_text 'أجر الساعة'; shot 1-first-start
+# The button is below the first screen.
+adb shell input swipe 500 1800 500 400; sleep 1
 tap 'حط كبسة'; sleep 3; shot 2-pin-widget
 tap 'Add' ; sleep 3; adb shell input keyevent HOME; sleep 3; shot 3-home
 
