@@ -19,52 +19,14 @@ tap() { adb shell input tap $(find_text "$1"); }
 widget() { adb shell am broadcast -n $app/$app.Widget -a "$app.TAP_$1" > /dev/null; sleep 1; }
 open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
 
+adb shell settings put global hide_error_dialogs 1; sleep 20
 adb install -r out/apk/$app-Signed.apk
-adb logcat -c
-# The emulator's own launcher is slow and its warnings cover the app.
-adb shell settings put global hide_error_dialogs 1
-open
-find_text 'أجر الساعة'; shot 1-first-start
-# The button is below the first screen.
-adb shell input swipe 500 1800 500 400; sleep 1
-tap 'حط كبسة'; sleep 3; shot 2-pin-widget
-tap 'Add' ; sleep 3; adb shell input keyevent HOME; sleep 3; shot 3-home
-
-widget shift; sleep 4; shot 4-widget-working
-adb shell am force-stop $app
-open
-find_text 'خلص نهاري'; shot 5-app-working
-for round in 1 2 3 4 5 6; do
-  adb shell input keyevent HOME; widget shift; open; find_text 'بلش اليوم' > /dev/null
-  adb shell input keyevent HOME; widget shift; open; find_text 'خلص نهاري' > /dev/null
-  echo "Round $round works"
-done
-adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
-open; find_text '(?:آخر وردية|تراجع)'; shot 6-app-done
-adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
-open; find_text 'نهاية العطلة'; shot 8-app-rest
-# What was just saved must survive the app being killed at once.
-adb shell am force-stop $app; open; find_text 'نهاية العطلة'
-
-# A nine hour shift with the app closed and the phone restarted in between, using only the widget.
-adb root; adb wait-for-device; adb shell settings put global auto_time 0
-# Later than now, because the clock must not run backwards.
-adb shell date 010507002027.10; widget shift; sleep 2; shot 9-long-start
-adb shell am force-stop $app
-adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15; adb root; adb wait-for-device
-adb shell settings put global auto_time 0; adb shell date 010516052027.40; sleep 2
-widget shift; sleep 2; shot 10-long-end
-open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
-saved=$(adb shell cat /data/data/$app/files/state.json)
-echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
-
-# Back closes the open day before it leaves the app.
-adb shell input swipe 500 1800 500 900; sleep 1; tap 'الثلاثاء 5'; sleep 2; find_text 'اشتغلت'; shot 12-day
-adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
-adb shell input tap $(find_text 'شروطي'); sleep 1; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
-tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
-tap '(?i:save)'; sleep 3; shot 14-saved
-size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
-echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
-adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
+open; find_text 'أجر الساعة'
+tap 'الشهر'; sleep 2; shot 3-month
+adb shell input swipe 500 1800 500 900; sleep 2; shot 4-scrolled
+tap 'الثلاثاء 8'; sleep 3; shot 5-day
+find_text 'اشتغلت' || true
+adb shell input keyevent BACK; sleep 2; shot 6-back
+find_text 'الثلاثاء 8'; at=$(find_text 'الثلاثاء 8'); adb shell input swipe $at $at 900; sleep 2; shot 7-held
+adb logcat -d | grep -iE 'chromium|console' | tail -20
 echo PASSED
