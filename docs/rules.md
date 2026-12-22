@@ -1,0 +1,35 @@
+# Rules used, and where they come from
+
+Private sector only. Source: Kol Zchut guides, read on 22 December 2026. They are guides, not the law itself.
+
+| Rule | Value | Source |
+|---|---|---|
+| Weekly base | 42 hours, Sunday to Saturday | [Working day and week][C] |
+| Day, 5-day week | 8:36 net, one shortened day of 7:36 | [C] |
+| Day, 6-day week | 8:00 net | [C] |
+| Day before the weekly rest | at most 7:00 | [C] |
+| Night shift | at least 2 hours between 22:00 and 06:00, 7-hour day | [Night shift][B] |
+| Overtime | first 2 hours of the day 125%, then 150% | [Overtime][A] |
+| Order | daily overtime first, the rest fills the weekly base | [A], [C] |
+| Weekly rest | 36 hours, +50%, so 150 / 175 / 200% | [Weekly rest][D] |
+| Paid day off | counts toward the weekly base | [C] |
+
+Tests named `KolZchut_*` copy the inputs and results of worked examples on these pages.
+
+## Assumptions we made
+
+- A shift that crosses midnight belongs to the day and week in which it starts. The guides do not say.
+- The break is unpaid and falls in the middle of the shift.
+- Rest starts at the same hour every week. Real Shabbat entry times move, so Friday-evening pay can be off.
+- The rest day can be Friday, Saturday or Sunday, for workers of different faiths. The guides we read do not list the days.
+- A paid day off counts as one full day of the chosen week type. It is not priced.
+
+## Not covered
+
+Public sector, hotels, entertainment halls, sector agreements (some pay a night premium), holidays, monthly salaried workers,
+managers and others excluded from the law, travel, pension, tax, minimum wage, clock-change nights.
+
+[A]: https://www.kolzchut.org.il/he/גמול_עבור_שעות_נוספות
+[B]: https://www.kolzchut.org.il/he/עבודה_במשמרת_לילה
+[C]: https://www.kolzchut.org.il/he/יום_עבודה_ושבוע_עבודה
+[D]: https://www.kolzchut.org.il/he/תגמול_עבור_העסקה_ביום_המנוחה

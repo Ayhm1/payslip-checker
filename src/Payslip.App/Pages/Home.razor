@@ -1,0 +1,274 @@
+@using System.Globalization
+@using System.Text.Json
+@using Payslip.Core
+@inject IJSRuntime JS
+
+<PageTitle>كاشف نقص الراتب</PageTitle>
+
+<main>
+<header>
+    <h1>كاشف نقص الراتب</h1>
+    <p>دخّل وردياتك وقسيمتك، وشوف إذا ناقصك مصاري. كل شي بضل على جهازك.</p>
+</header>
+
+@if (loaded)
+{
+    <EditForm Model="state" OnSubmit="AddEntry">
+        <section>
+            <h2>1. شروط شغلك</h2>
+            <label>أجر الساعة بالاتفاق (₪)
+                <InputNumber @bind-Value="state.AgreedRate" @bind-Value:after="Save" min="0" step="0.01" inputmode="decimal" />
+            </label>
+            <label>أسبوع العمل
+                <InputSelect @bind-Value="state.SixDayWeek" @bind-Value:after="Save">
+                    <option value="false">5 أيام</option>
+                    <option value="true">6 أيام</option>
+                </InputSelect>
+            </label>
+            @if (!state.SixDayWeek)
+            {
+                <label>اليوم القصير بالأسبوع (7:36 ساعات)
+                    <InputSelect @bind-Value="state.ShortDay" @bind-Value:after="Save">
+                        <option value="">ما بعرف / ما في</option>
+                        @foreach (var d in Enum.GetValues<DayOfWeek>())
+                        {
+                            <option value="@d">@DayName(d)</option>
+                        }
+                    </InputSelect>
+                </label>
+            }
+            <div class="pair">
+                <label>يوم عطلتك
+                    <InputSelect @bind-Value="state.RestDay" @bind-Value:after="Save">
+                        <option value="@DayOfWeek.Friday">الجمعة</option>
+                        <option value="@DayOfWeek.Saturday">السبت</option>
+                        <option value="@DayOfWeek.Sunday">الأحد</option>
+                    </InputSelect>
+                </label>
+                <label>بتبدأ العطلة @DayName((DayOfWeek)(((int)state.RestDay + 6) % 7)) الساعة
+                    <InputDate Type="InputDateType.Time" @bind-Value="state.RestStart" @bind-Value:after="Save" />
+                </label>
+            </div>
+        </section>
+
+        <section>
+            <h2>2. وردياتك</h2>
+            <label>التاريخ <InputDate @bind-Value="draft.Date" /></label>
+            <label class="check"><InputCheckbox @bind-Value="draft.IsDayOff" /> يوم إجازة مدفوع (مرض، عيد، عطلة)</label>
+            @if (!draft.IsDayOff)
+            {
+                <div class="pair">
+                    <label>من <InputDate Type="InputDateType.Time" @bind-Value="draft.Start" /></label>
+                    <label>لـ <InputDate Type="InputDateType.Time" @bind-Value="draft.End" /></label>
+                </div>
+                <label>استراحة مش مدفوعة (دقايق) <InputNumber @bind-Value="draft.BreakMinutes" min="0" inputmode="numeric" /></label>
+            }
+            @if (error is not null)
+            {
+                <p class="error" role="alert">@error</p>
+            }
+            <button type="submit">ضيف</button>
+
+            @if (state.Entries.Count == 0)
+            {
+                <p class="hint">لسا ما في ورديات. ضيف أول وردية، أو <button type="button" class="link" @onclick="LoadDemo">جرب بأرقام وهمية</button>.</p>
+            }
+            <ul class="entries">
+                @foreach (var e in state.Entries.OrderBy(e => e.Date).ThenBy(e => e.Start))
+                {
+                    var pay = result.FirstOrDefault(r => !e.IsDayOff && r.Shift == e.ToShift());
+                    <li>
+                        <div>
+                            <b>@DayName(e.Date.DayOfWeek) <bdi>@e.Date.ToString("d/M")</bdi></b>
+                            @if (e.IsDayOff)
+                            {
+                                <span>إجازة مدفوعة</span>
+                            }
+                            else
+                            {
+                                <span>من <bdi>@e.Start.ToString("HH:mm")</bdi> لـ <bdi>@e.End.ToString("HH:mm")</bdi> @(pay?.IsNight == true ? "(ليل)" : "")</span>
+                            }
+                            @if (pay is not null)
+                            {
+                                <small>@foreach (var (percent, minutes) in pay.MinutesByPercent)
+                                {
+                                    <span class="tag"><bdi>@Clock(minutes)</bdi> على <bdi dir="ltr">@percent%</bdi></span>
+                                }</small>
+                            }
+                        </div>
+                        <button type="button" class="link" aria-label="@($"احذف {DayName(e.Date.DayOfWeek)} {e.Date:d/M}")" @onclick="() => Remove(e)">احذف</button>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section>
+            <h2>3. شو مكتوب بالقسيمة</h2>
+            <label>شهر القسيمة
+                <InputDate Type="InputDateType.Month" @bind-Value="state.Month" @bind-Value:after="Save" />
+            </label>
+            <label>أجر الساعة بالقسيمة (₪)
+                <InputNumber @bind-Value="state.PaidRate" @bind-Value:after="Save" min="0" step="0.01" inputmode="decimal" />
+            </label>
+            <p class="hint">كم ساعة مكتوب على كل نسبة؟ إذا القسيمة بتحسب كل الساعات على 100% وبتضيف سطر 25% أو 50% لحال، اطرح هاي الساعات من سطر الـ100%.</p>
+            <div class="rates">
+                @foreach (int p in AppState.Percents)
+                {
+                    <label><bdi dir="ltr">@p%</bdi>
+                        <input type="number" min="0" step="0.01" inputmode="decimal" value="@state.PaidHours[p].ToString(CultureInfo.InvariantCulture)" @onchange="e => SetPaid(p, e.Value)" />
+                    </label>
+                }
+            </div>
+        </section>
+    </EditForm>
+
+    <section class="result" aria-live="polite">
+        <h2>النتيجة</h2>
+        @if (result.Count == 0 || state.AgreedRate <= 0 || state.PaidRate <= 0)
+        {
+            <p>دخّل أجر الساعة، ورديات بشهر القسيمة، وأجر الساعة بالقسيمة عشان نحسب.</p>
+        }
+        else
+        {
+            var lines = PayslipComparer.Compare(result, state.AgreedRate, state.PaidHours, state.PaidRate);
+            decimal missing = Math.Round(lines.Sum(l => l.MissingMoney), 2);
+            <p class="big @(missing > 0 ? "bad" : "good")">
+                @if (missing > 0)
+                {
+                    <text>شكله ناقصك <bdi dir="ltr">₪@missing.ToString("N2")</bdi></text>
+                }
+                else if (missing < 0)
+                {
+                    <text>القسيمة أعلى من حسابنا بـ <bdi dir="ltr">₪@((-missing).ToString("N2"))</bdi></text>
+                }
+                else
+                {
+                    <text>القسيمة مطابقة لحسابنا</text>
+                }
+            </p>
+            <table>
+                <thead><tr><th>النسبة</th><th>إلك</th><th>بالقسيمة</th><th>الفرق ₪</th></tr></thead>
+                <tbody>
+                    @foreach (var l in lines.Where(l => l.OwedHours != 0 || l.PaidHours != 0))
+                    {
+                        <tr>
+                            <td><bdi dir="ltr">@l.Percent%</bdi></td>
+                            <td><bdi>@l.OwedHours.ToString("0.##")</bdi></td>
+                            <td><bdi>@l.PaidHours.ToString("0.##")</bdi></td>
+                            <td><bdi dir="ltr">@l.MissingMoney.ToString("N2")</bdi></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="hint">هاد حساب تقريبي قبل الضريبة، للقطاع الخاص، ومش استشارة قانونية. أيام الإجازة بتنحسب بساعات الأسبوع بس، مش بالمصاري. إذا طلع نقص، افحص القسيمة سطر سطر واسأل المحاسبة.</p>
+        }
+    </section>
+
+    @if (state.Entries.Count > 0)
+    {
+        <button type="button" class="link" @onclick="Clear">@(confirmClear ? "متأكد؟ اضغط كمان مرة لمسح كل شي" : "امسح كل شي")</button>
+    }
+}
+
+</main>
+
+@code {
+    const string StorageKey = "payslip-state";
+
+    AppState state = new();
+    Entry draft = new();
+    List<ShiftPay> result = [];
+    string? error;
+    bool loaded, confirmClear;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        state.Month = today;
+        draft.Date = today;
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            if (json is not null) state = JsonSerializer.Deserialize<AppState>(json) ?? state;
+        }
+        catch (JsonException)
+        {
+            error = "ما قدرنا نقرأ البيانات المحفوظة، فبلشنا من جديد.";
+        }
+        result = state.Calculate();
+        loaded = true;
+    }
+
+    async Task Save()
+    {
+        result = state.Calculate();
+        confirmClear = false;
+        await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(state));
+    }
+
+    async Task AddEntry()
+    {
+        error = null;
+        if (state.Entries.Any(e => e.Date == draft.Date && (e.IsDayOff || draft.IsDayOff)))
+        {
+            error = "هاد اليوم مسجل، ما بزبط يكون وردية وإجازة سوا.";
+            return;
+        }
+        state.Entries.Add(draft);
+        try
+        {
+            await Save();
+        }
+        catch (ArgumentException)
+        {
+            state.Entries.Remove(draft);
+            result = state.Calculate();
+            error = "الوردية مش زابطة: يا بتتداخل مع وردية تانية، يا الاستراحة أطول من الوردية.";
+            return;
+        }
+        draft = new() { Date = draft.Date.AddDays(1), Start = draft.Start, End = draft.End, BreakMinutes = draft.BreakMinutes };
+    }
+
+    Task Remove(Entry e)
+    {
+        state.Entries.Remove(e);
+        return Save();
+    }
+
+    Task SetPaid(int percent, object? value)
+    {
+        decimal.TryParse(value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var hours);
+        state.PaidHours[percent] = Math.Max(0, hours);
+        return Save();
+    }
+
+    Task LoadDemo()
+    {
+        state = AppState.Demo();
+        return Save();
+    }
+
+    Task Clear()
+    {
+        if (!confirmClear)
+        {
+            confirmClear = true;
+            return Task.CompletedTask;
+        }
+        state = new() { Month = DateOnly.FromDateTime(DateTime.Today) };
+        return Save();
+    }
+
+    static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
+
+    static string DayName(DayOfWeek d) => d switch
+    {
+        DayOfWeek.Sunday => "الأحد",
+        DayOfWeek.Monday => "الاثنين",
+        DayOfWeek.Tuesday => "الثلاثاء",
+        DayOfWeek.Wednesday => "الأربعاء",
+        DayOfWeek.Thursday => "الخميس",
+        DayOfWeek.Friday => "الجمعة",
+        _ => "السبت",
+    };
+}
