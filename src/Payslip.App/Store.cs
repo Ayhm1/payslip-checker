@@ -116,8 +116,8 @@ public class Store(IJSRuntime js)
     public List<ShiftPay> ResultFor(DateOnly month) =>
         priced.TryGetValue((month.Year, month.Month), out var known) ? known : priced[(month.Year, month.Month)] = State.Calculate(month);
 
-    /// <summary>The welcome comes first. A tap on the widget before it keeps counting behind it.</summary>
-    public bool IsNew => !State.Greeted && !DamagedData && State.AgreedRate <= 0;
+    /// <summary>Everyone sees the welcome once, also someone who used the app before it had one. A running clock keeps counting behind it.</summary>
+    public bool IsNew => !State.Greeted && !DamagedData;
 
     public async Task Load()
     {
@@ -349,6 +349,8 @@ public class Store(IJSRuntime js)
         var was = Now();
         Use(json);
         DamagedData = false;
+        // A backup from before the welcome must not bring it up again.
+        State.Greeted = true;
         Say(T($"رجعت البيانات. الأيام المسجلة: {State.Entries.Count}.", $"Restored. Days saved: {State.Entries.Count}."), was, "all");
         return Save();
     }
