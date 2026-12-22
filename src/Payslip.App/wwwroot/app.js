@@ -59,6 +59,59 @@ function makeDraggable(el) {
     });
 }
 
+// Holding the big button, holding a day and dragging over more days, and swiping to the next month.
+function listenForTouch(home) {
+    let from = null, timer, days = null, ignoreClick = false;
+    const dayAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-date]');
+    const pick = day => { days.add(day.dataset.date); day.classList.add('held'); };
+    const stop = () => {
+        clearTimeout(timer);
+        document.querySelectorAll('.held').forEach(el => el.classList.remove('held'));
+        from = days = null;
+    };
+    document.addEventListener('pointerdown', e => {
+        stop();
+        ignoreClick = false;
+        const target = e.target.closest('.dial, [data-date]'), calendar = e.target.closest('.calendar');
+        if (!e.isPrimary || e.button || !target && !calendar) return;
+        from = { x: e.clientX, y: e.clientY, calendar };
+        if (target) timer = setTimeout(() => {
+            days = new Set();
+            target.dataset.date ? pick(target) : target.classList.add('held');
+            app.vibrate();
+        }, 450);
+    });
+    document.addEventListener('pointermove', e => {
+        if (!from) return;
+        if (days?.size) {
+            const day = dayAt(e);
+            if (day) pick(day);
+        } else if (!days && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) clearTimeout(timer);
+    });
+    document.addEventListener('pointerup', e => {
+        if (!from) return;
+        const x = e.clientX - from.x, y = e.clientY - from.y, held = days, { calendar } = from;
+        stop();
+        ignoreClick = !!held;
+        if (held?.size) home.invokeMethodAsync('HeldDays', [...held]);
+        else if (held) home.invokeMethodAsync('HeldClock');
+        else if (calendar && Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) {
+            ignoreClick = true;
+            // Pulling the page aside brings the next month from the side where reading continues.
+            home.invokeMethodAsync('Swiped', (x > 0) === (getComputedStyle(calendar).direction === 'rtl') ? 1 : -1);
+        }
+    });
+    document.addEventListener('pointercancel', stop);
+    document.addEventListener('touchmove', e => days && e.preventDefault(), { passive: false });
+    document.addEventListener('contextmenu', e => e.target.closest('.dial, .calendar') && e.preventDefault());
+    document.addEventListener('click', e => {
+        if (!ignoreClick) return;
+        ignoreClick = false;
+        e.stopPropagation();
+        e.preventDefault();
+    }, true);
+}
+
 const lib = name => new URL('lib/' + name, document.baseURI).href;
 
 async function readWords(language, image, progress) {
@@ -154,13 +207,33 @@ window.app = {
     addWidget: () => window.Android.addWidget(),
     widgetTaps: () => window.Android?.taps().split('\n').filter(Boolean) ?? [],
     widgetTapSaved: () => window.Android.tapSaved(),
-    showOnWidget: (working, resting, english) => window.Android?.show(working, resting, english),
+    showOnWidget: (working, resting, english, last) => window.Android?.show(working, resting, english, last),
     ready(home) {
         app.backOnScreen = () => home.invokeMethodAsync('BackOnScreen');
         // Typing replaces the old number instead of adding to it.
         document.addEventListener('focusin', e => e.target.type === 'number' && e.target.select());
+        listenForTouch(home);
         makeDraggable(bubble());
         showBubble();
+    },
+    openSheet(sheet, month) {
+        // The Back button, Escape and a tap outside all close the day the same way: it is saved first.
+        const close = e => { e.preventDefault(); month.invokeMethodAsync('Close'); };
+        sheet.oncancel = close;
+        sheet.onclick = e => { if (e.target === sheet) close(e); };
+        sheet.onclose = () => { if (sheet.dataset.open) sheet.showModal(); };
+        sheet.dataset.open = '1';
+        if (!sheet.open) sheet.showModal();
+    },
+    closeSheet(sheet) {
+        delete sheet.dataset.open;
+        sheet.close();
+    },
+    /** Called by the phone's Back button. True when it only closed the open day. */
+    back() {
+        const sheet = document.querySelector('dialog[open]');
+        sheet?.dispatchEvent(new Event('cancel', { cancelable: true }));
+        return !!sheet;
     },
     forgetQuery() {
         history.replaceState(null, '', location.pathname);

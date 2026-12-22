@@ -45,9 +45,25 @@ adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
 open; find_text 'نهاية العطلة'; shot 8-app-rest
 # What was just saved must survive the app being killed at once.
 adb shell am force-stop $app; open; find_text 'نهاية العطلة'
-tap 'شروطي'; sleep 1; adb shell input swipe 500 1800 500 400; sleep 1
-tap 'احفظ نسخة'; sleep 3; shot 9-save-backup
-tap '(?i:save)'; sleep 3; shot 10-saved
+
+# A nine hour shift with the app closed and the phone restarted in between, using only the widget.
+adb root; adb wait-for-device; adb shell settings put global auto_time 0
+widget shift
+adb shell date 120707002026.10; widget shift; sleep 2; shot 9-long-start
+adb shell am force-stop $app
+adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15; adb root; adb wait-for-device
+adb shell settings put global auto_time 0; adb shell date 120716052026.40; sleep 2
+widget shift; sleep 2; shot 10-long-end
+open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
+saved=$(adb shell cat /data/data/$app/files/state.json)
+echo "$saved" | grep -o '"Date":"2026-12-07","Start":"07:00:00","End":"16:05:00"'
+
+# Back closes the open day before it leaves the app.
+tap 'الاثنين 7'; sleep 2; find_text 'اشتغلت'; shot 12-day
+adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
+adb shell input tap $(find_text 'شروطي'); sleep 1; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
+tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
+tap '(?i:save)'; sleep 3; shot 14-saved
 size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
 echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20

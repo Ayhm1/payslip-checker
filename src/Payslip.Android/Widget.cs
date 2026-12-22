@@ -1,6 +1,7 @@
 using Android.App;
 using Android.Appwidget;
 using Android.Content;
+using Android.Graphics;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
@@ -24,18 +25,10 @@ public class Widget : AppWidgetProvider
             return;
         }
         var clock = new Clock(context);
-        clock.Tap(intent.Action[Prefix.Length..], DateTime.Now);
-        Toast.MakeText(context, Status(clock) + $" {DateTime.Now:HH:mm}", ToastLength.Short)!.Show();
+        if (clock.Tap(intent.Action[Prefix.Length..], DateTime.Now) is { } said) Toast.MakeText(context, said, ToastLength.Short)!.Show();
     }
 
     public override void OnUpdate(Context? context, AppWidgetManager? manager, int[]? ids) => Draw(context!);
-
-    static string Status(Clock clock) =>
-        clock.WorkingSince is not null ? Text(clock, "بلش نهارك", "Day started")
-        : clock.RestingSince is not null ? Text(clock, "بلشت العطلة", "Rest started")
-        : Text(clock, "تسجل", "Saved");
-
-    static string Text(Clock clock, string arabic, string english) => clock.English ? english : arabic;
 
     public static void Draw(Context context) => AppWidgetManager.GetInstance(context)!.UpdateAppWidget(Component(context), View(context));
 
@@ -46,14 +39,19 @@ public class Widget : AppWidgetProvider
         var since = clock.WorkingSince ?? clock.RestingSince;
         var view = new RemoteViews(context.PackageName, Resource.Layout.widget);
 
-        view.SetTextViewText(Resource.Id.status, since is not { } start ? Text(clock, "جاهز؟ اكبس لما تبلش", "Ready? Tap when you start")
-            : (working ? Text(clock, "بالشغل من", "Working since") : Text(clock, "بالعطلة من", "Resting since")) + $"\n{start:HH:mm}");
+        view.SetTextViewText(Resource.Id.status, since is { } start
+            ? (working ? clock.Text("بالشغل من", "Working since") : clock.Text("بالعطلة من", "Resting since")) + $" {start:HH:mm}"
+            : clock.Last != "" ? clock.Last : clock.Text("اكبس لما تبلش شغل", "Tap when you start work"));
         view.SetViewVisibility(Resource.Id.clock, since is null ? ViewStates.Gone : ViewStates.Visible);
         // The phone's launcher moves this clock every second, so the app does not have to run.
         view.SetChronometer(Resource.Id.clock, SystemClock.ElapsedRealtime() - (long)(DateTime.Now - (since ?? DateTime.Now)).TotalMilliseconds, null, since is not null);
 
-        view.SetTextViewText(Resource.Id.shift, working ? Text(clock, "خلص نهاري", "End my day") : Text(clock, "بلش اليوم", "Start my day"));
-        view.SetTextViewText(Resource.Id.rest, clock.RestingSince is null ? Text(clock, "بداية العطلة", "Start rest") : Text(clock, "نهاية العطلة", "End rest"));
+        view.SetTextViewText(Resource.Id.shift, working ? clock.Text("خلص", "End") : clock.Text("بلش", "Start"));
+        view.SetContentDescription(Resource.Id.shift, working ? clock.Text("خلص نهاري", "End my day") : clock.Text("بلش اليوم", "Start my day"));
+        view.SetInt(Resource.Id.shift, "setBackgroundResource", working ? Resource.Drawable.circle_work : Resource.Drawable.circle_full);
+        view.SetTextColor(Resource.Id.shift, new Color(context.GetColor(working ? Resource.Color.work : Resource.Color.on_work)));
+        view.SetTextViewText(Resource.Id.rest, clock.RestingSince is null ? clock.Text("عطلة", "Rest") : clock.Text("خلصت", "Done"));
+        view.SetContentDescription(Resource.Id.rest, clock.RestingSince is null ? clock.Text("بداية العطلة", "Start my rest") : clock.Text("نهاية العطلة", "End my rest"));
         view.SetViewVisibility(Resource.Id.rest, working ? ViewStates.Gone : ViewStates.Visible);
 
         view.SetOnClickPendingIntent(Resource.Id.shift, Tap(context, "shift"));

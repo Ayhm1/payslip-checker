@@ -36,14 +36,11 @@
     {
         <button type="button" class="plain" @onclick="() => Open(null, null)">@S.T("سجّل عطلة بلشت بهاليوم", "Add a rest that started on this day")</button>
     }
-    @if (S.UndoFrom == "rest" && !open)
-    {
-        <p role="status">@S.T("انحفظ التغيير بالعطلة.", "The rest was changed.") <button type="button" class="plain" @onclick="S.Undo">@S.T("تراجع", "Undo")</button></p>
-    }
 </div>
 
 @code {
     [Parameter] public DateOnly Day { get; set; }
+    [Parameter] public EventCallback Done { get; set; }
 
     DateOnly day;
     bool open;
@@ -75,14 +72,16 @@
     {
         error = Problem();
         if (error is not null) return;
-        await S.ChangeRest(shown, new(from!.Value, to!.Value));
         open = false;
+        await S.ChangeRest(shown, new(from!.Value, to!.Value));
+        await Done.InvokeAsync();
     }
 
     async Task Delete()
     {
-        await S.ChangeRest(shown, null);
         open = false;
+        await S.ChangeRest(shown, null);
+        await Done.InvokeAsync();
     }
 
     /// <summary>Saves what was changed on screen. False when it is wrong and still needs fixing.</summary>

@@ -10,7 +10,7 @@
     var restEnd = new DateTime(2026, 11, 1 + (int)restEve).Add(st.RestStart.ToTimeSpan()).AddMinutes(st.RestMinutes);
 }
 
-<div class="hero">
+<div class="hero card">
     <h1>@S.T("شروطي بالشغل", "My terms at work")</h1>
     <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
         <NumberBox Value="st.AgreedRate" Max="AppState.HighestRate" ValueChanged="ChangeRate" />
@@ -24,6 +24,7 @@
         }
     }
 </div>
+<section class="card">
 @if (st.OldRates.MaxBy(r => r.Before) is { } last)
 {
     <label>@S.T($"أجر {Store.Money(st.AgreedRate)} من شهر", $"{Store.Money(st.AgreedRate)} counts from")
@@ -54,6 +55,8 @@
         }
     </div>
 </fieldset>
+<details>
+    <summary>@S.T($"وقت العطلة: {S.DayName(restEve)} {st.RestStart:HH:mm} لـ {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}", $"Rest time: {S.DayName(restEve)} {st.RestStart:HH:mm} to {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}")</summary>
 <label>@S.T($"العطلة بتبدأ {S.DayName(restEve)} الساعة", $"Rest starts on {S.DayName(restEve)} at")
     <InputDate Type="InputDateType.Time" @bind-Value="st.RestStart" @bind-Value:after="S.Save" />
 </label>
@@ -79,6 +82,7 @@
         : S.T($"هيك العطلة {Store.Clock(st.RestMinutes)} ساعة، أكتر من الـ36 اللي بالقانون. خليها بس إذا مكتوبة بعقدك، لأنها بتزيد الحساب بكل الشهور.", $"That makes {Store.Clock(st.RestMinutes)} hours, more than the 36 in the law. Keep it only if your contract says so: it raises the pay in every month."))
         <button type="button" class="plain" @onclick="() => Set(() => st.RestEnd = null)">@S.T("رجّعها 36", "Back to 36")</button></p>
 }
+</details>
 @if (!st.SixDayWeek)
 {
     <label>@S.T("يوم دوامه أقصر بساعة", "A day that is one hour shorter")
@@ -92,6 +96,18 @@
     </label>
 }
 
+</section>
+<section class="card">
+    <h2>@S.T("اختصارات", "Shortcuts")</h2>
+    <dl>
+        <dt>@S.T("امسك الدائرة الكبيرة", "Hold the big circle")</dt><dd>@S.T("بتبلش العطلة، أو بتخلص", "Starts or ends your rest")</dd>
+        <dt>@S.T("امسك يوم فاضي", "Hold an empty day")</dt><dd>@S.T("بيتسجل بساعات آخر وردية", "Saves it with your last hours")</dd>
+        <dt>@S.T("امسك يوم واسحب", "Hold a day and drag")</dt><dd>@S.T("نفس الساعات لكل يوم بتمر عليه", "Same hours on every day you pass")</dd>
+        <dt>@S.T("امسك يوم مسجل", "Hold a saved day")</dt><dd>@S.T("بينمسح، وبتقدر تتراجع", "Deletes it, and you can undo")</dd>
+        <dt>@S.T("اسحب التقويم عالجنب", "Swipe the calendar")</dt><dd>@S.T("الشهر اللي بعده أو قبله", "Next or previous month")</dd>
+    </dl>
+</section>
+<section class="card">
 <h2>@S.T("التطبيق", "The app")</h2>
 <div class="rows">
     @if (native)
@@ -111,6 +127,7 @@
 {
     <p role="status">@message</p>
 }
+</section>
 <p class="note">@(native ? S.T("كل اللي بتدخله محفوظ على هالتلفون بس، والتطبيق ما معه إذن إنترنت. إذا حذفته بينمسح كل شي، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone, and the app has no internet permission. Uninstalling deletes it, so keep a backup.") : S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات المتصفح بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing the browser's data deletes it, so keep a backup."))</p>
 
 @code {

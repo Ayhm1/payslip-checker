@@ -3,11 +3,13 @@
 @* The arrows flip by themselves in Arabic. *@
 <div class="month">
     <button type="button" aria-label="@S.T("الشهر السابق", "Previous month")" @onclick="() => Move(-1)">‹</button>
-    <h1>@S.MonthName(S.Month)</h1>
+    <h1>@S.MonthName(Month)</h1>
     <button type="button" aria-label="@S.T("الشهر التالي", "Next month")" @onclick="() => Move(1)">›</button>
 </div>
 
 @code {
+    /// <summary>Passed in so the name changes when something else moves the month.</summary>
+    [Parameter] public DateOnly Month { get; set; }
     [Parameter] public EventCallback Moved { get; set; }
 
     Task Move(int months)

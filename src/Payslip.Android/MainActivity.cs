@@ -14,7 +14,7 @@ namespace Payslip.Android;
 
 /// <summary>Shows the web app from files inside the APK, and gives it what a web page cannot do: the widget, the camera, saving a file.</summary>
 [Activity(Name = "com.ayhm1.payslip.MainActivity", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode)]
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden)]
 public class MainActivity : Activity
 {
     const int ChooseFile = 1, SaveFile = 2;
@@ -39,8 +39,8 @@ public class MainActivity : Activity
 
         // New Android versions draw under the system bars, so each bar gets a strip in the right color.
         View top = new(this), bottom = new(this);
-        top.SetBackgroundResource(Resource.Color.vest);
-        bottom.SetBackgroundResource(Resource.Color.page);
+        top.SetBackgroundResource(Resource.Color.page);
+        bottom.SetBackgroundResource(Resource.Color.bar);
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.AddView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0));
         page.AddView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
@@ -62,6 +62,16 @@ public class MainActivity : Activity
     {
         web?.OnPause();
         base.OnPause();
+    }
+
+    /// <summary>Back closes the open day first. Only then does it leave the app.</summary>
+#pragma warning disable CA1422 // The newer way needs Android 13.
+    public override void OnBackPressed() => web!.EvaluateJavascript("window.app?.back?.() ?? false", new Answer(closed => { if (closed != "true") MoveTaskToBack(true); }));
+#pragma warning restore CA1422
+
+    class Answer(Action<string?> then) : Java.Lang.Object, IValueCallback
+    {
+        public void OnReceiveValue(Java.Lang.Object? value) => then(value?.ToString());
     }
 
     void Choose(IValueCallback? callback, string[] types)
@@ -185,7 +195,7 @@ public class MainActivity : Activity
         public void TapSaved() => new Clock(app).TapSaved();
 
         [JavascriptInterface, Export("show")]
-        public void Show(string? working, string? resting, bool english) => new Clock(app).Show(Clock.Parse(working), Clock.Parse(resting), english);
+        public void Show(string? working, string? resting, bool english, string last) => new Clock(app).Show(Clock.Parse(working), Clock.Parse(resting), english, last);
 
         [JavascriptInterface, Export("load")]
         public string? Load() => File.Exists(app.StateFile) ? File.ReadAllText(app.StateFile) : null;

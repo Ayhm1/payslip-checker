@@ -13,8 +13,8 @@
     bool matches = Math.Abs(missing) < 5;
 }
 
-<div class="hero">
-    <MonthPicker Moved="StateHasChanged" />
+<div class="hero card">
+    <MonthPicker Month="S.Month" Moved="StateHasChanged" />
     @if (!filled || month.Count == 0)
     {
         <p>@(filled ? S.T("سجل وردياتك بالتقويم، أو ارفع ورقة الساعات، عشان نقارن.", "Save your shifts, or add the hours sheet, to compare.") : S.T("ارفع القسيمة، وبنقلك إذا ناقصك إشي ولوين راحت المصاري.", "Add the payslip to see if anything is missing and where the money went."))</p>
@@ -52,7 +52,7 @@
 }
 @if (foundShifts.Count > 0)
 {
-    <section class="found">
+    <section class="found card">
         <h2>@S.T("هيك قرأنا الورقة", "This is what the sheet says")</h2>
         <ul>
             @foreach (var s in foundShifts)
@@ -65,6 +65,7 @@
     </section>
 }
 
+<section class="card">
 <h2>@S.T("الساعات", "Hours")</h2>
 <table>
     <thead><tr><th>@S.T("النسبة", "Rate")</th><th>@S.T("وردياتك", "Shifts")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
@@ -87,7 +88,9 @@
         }
     </tbody>
 </table>
+</section>
 
+<section class="card">
 <h2>@S.T("لوين راحت المصاري؟", "Where did the money go?")</h2>
 <div class="pair">
     <label>@S.T("المجموع قبل الخصم (ברוטו)", "Before deductions (ברוטו)")
@@ -136,6 +139,7 @@
         <NumberBox Value="slip.Rate" ValueChanged="v => Set(x => slip.Rate = x, v)" />
     </label>
 </details>
+</section>
 <p class="note">@S.T($"الصورة بتنقرأ على تلفونك وما بتطلع منه. حساب تقريبي للقطاع الخاص والأجر بالساعة، ونسب الخصم لسنة {TaxRules.Year}. مش استشارة قانونية أو ضريبية. مصاري الإجازات مش داخلة.", $"The photo is read on your phone and never leaves it. An estimate for hourly private-sector workers, with {TaxRules.Year} deduction rates. Not legal or tax advice. Pay for days off is not included.")</p>
 
 @code {

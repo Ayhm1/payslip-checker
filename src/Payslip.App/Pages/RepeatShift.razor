@@ -20,19 +20,12 @@
     {
         <p>@S.T($"أيام مسجلة من قبل، ما بنغيرها: {busy}.", $"Already saved, left as they are: {busy}.")</p>
     }
-    @if (free > 0 || added.Count == 0)
-    {
-        <button type="button" class="main" disabled="@(free == 0)" @onclick="Add">@(free == 0 ? S.T("ما في أيام فاضية بهالمدة", "No empty days in this range") : S.T($"سجّل على {free} {(free is >= 3 and <= 10 ? "أيام" : "يوم")}", $"Save on {free} days"))</button>
-    }
+    <button type="button" class="main" disabled="@(free == 0)" @onclick="Add">@(free == 0 ? S.T("ما في أيام فاضية بهالمدة", "No empty days in this range") : S.T($"سجّل على {free} {(free is >= 3 and <= 10 ? "أيام" : "يوم")}", $"Save on {free} days"))</button>
     @if (error is not null)
     {
         <p class="error" role="alert">@error</p>
     }
 </details>
-@if (added.Count > 0 && S.UndoFrom == "repeat")
-{
-    <p role="status">@S.T($"انضافوا: {added.Count}.", $"Added: {added.Count}.") <button type="button" class="plain" @onclick="Undo">@S.T("تراجع", "Undo")</button></p>
-}
 
 @code {
     [Parameter] public DateOnly Day { get; set; }
@@ -47,7 +40,6 @@
 
     DateOnly day, from, to;
     HashSet<DayOfWeek> days = [];
-    List<Entry> added = [];
     string? error;
 
     protected override void OnInitialized() =>
@@ -61,7 +53,6 @@
         if (day == Day) return;
         day = from = Day;
         to = new(Day.Year, Day.Month, DateTime.DaysInMonth(Day.Year, Day.Month));
-        added = [];
         error = null;
     }
 
@@ -72,34 +63,11 @@
 
     async Task Add()
     {
-        error = null;
         // The open day is saved by itself, so take the hours before it is opened again.
         var pattern = Pattern;
+        error = null;
         if (!await Before()) return;
-        var before = S.Now();
-        added = Dates().Where(d => !Taken(d)).Select(d => new Entry
-        {
-            Date = d, Start = pattern.Start, End = pattern.End, BreakMinutes = pattern.BreakMinutes, IsDayOff = pattern.IsDayOff, Planned = !pattern.IsDayOff,
-        }).ToList();
-        S.State.Entries.AddRange(added);
-        try
-        {
-            await S.Save();
-            S.AllowUndo(before, "repeat");
-            await Done.InvokeAsync();
-        }
-        catch (ArgumentException)
-        {
-            S.State.Entries = before.Entries;
-            added = [];
-            error = S.T("في يوم وقته بيتداخل مع وردية مسجلة، أو الاستراحة أطول من الوردية. ما ضفنا إشي.", "One of the days overlaps a saved shift, or the break is longer than the shift. Nothing was added.");
-        }
-    }
-
-    async Task Undo()
-    {
-        added = [];
-        await S.Undo();
-        await Done.InvokeAsync();
+        error = await S.AddDays(Dates(), pattern);
+        if (error is null) await Done.InvokeAsync();
     }
 }

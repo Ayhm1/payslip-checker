@@ -20,6 +20,17 @@
                 default: <SettingsView GoToCalendar="() => tab = 0" /> break;
             }
         </main>
+        @if (S.Notice is not null)
+        {
+            <div class="toast">
+                <p role="status">@S.Notice</p>
+                @if (S.UndoFrom is not null)
+                {
+                    <button type="button" @onclick="S.Undo">@S.T("تراجع", "Undo")</button>
+                }
+                <button type="button" aria-label="@S.T("سكّر الرسالة", "Close the message")" @onclick="() => S.Say(null)">✕</button>
+            </div>
+        }
         <button type="button" id="install" hidden aria-label="@S.T("نزّل التطبيق", "Install the app")">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّلني", "Install")</span>
         </button>
@@ -41,10 +52,9 @@
     int tab;
     MonthView? month;
 
-    /// <summary>Leaving the calendar saves the open day, or stays if its times are wrong.</summary>
-    async Task Open(int next)
+    void Open(int next)
     {
-        if (tab == 0 && next != 0 && month is not null && !await month.Leave()) return;
+        if (next != tab) S.Say(null);
         tab = next;
     }
 
@@ -77,8 +87,23 @@
     [JSInvokable]
     public async Task BackOnScreen()
     {
-        bool saved = true;
-        if (await S.ReadWidget(async () => saved = month is null || await month.Leave()) && saved) month?.Reopen();
+        await S.ReadWidget(month is null ? null : month.Close);
+    }
+
+    /// <summary>A long press on the big button.</summary>
+    [JSInvokable]
+    public Task HeldClock() => month?.HeldClock() ?? Task.CompletedTask;
+
+    /// <summary>A long press on a day, dragged over more days or not.</summary>
+    [JSInvokable]
+    public Task HeldDays(string[] dates) => month?.HeldDays(dates.Select(d => DateOnly.Parse(d, System.Globalization.CultureInfo.InvariantCulture)).ToList()) ?? Task.CompletedTask;
+
+    [JSInvokable]
+    public void Swiped(int months)
+    {
+        S.Month = new DateOnly(S.Month.Year, S.Month.Month, 1).AddMonths(months);
+        StateHasChanged();
+        month?.Redraw();
     }
 
     public void Dispose()

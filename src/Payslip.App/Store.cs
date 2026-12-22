@@ -15,7 +15,15 @@ public class Store(IJSRuntime js)
     public bool DamagedData { get; private set; }
 
     /// <summary>What the last tap on the clock did, in words.</summary>
-    public string? Notice { get; set; }
+    public string? Notice
+    {
+        get;
+        set
+        {
+            field = value;
+            Changed?.Invoke();
+        }
+    }
 
     /// <summary>Everything a change can touch, as it was before the change.</summary>
     public record Snapshot(List<Entry> Entries, List<Rest> Rests, DateTime? WorkingSince, DateTime? RestingSince);
@@ -27,6 +35,38 @@ public class Store(IJSRuntime js)
     public Snapshot Now() => new(State.Entries.ToList(), State.Rests.ToList(), State.WorkingSince, State.RestingSince);
 
     public void AllowUndo(Snapshot snapshot, string from) => (before, UndoFrom) = (snapshot, from);
+
+    /// <summary>Tells what was saved, with a way back.</summary>
+    public void Say(string notice, Snapshot undo, string from)
+    {
+        AllowUndo(undo, from);
+        Notice = notice;
+    }
+
+    /// <summary>Copies a day's hours to every empty day in the list. Returns what went wrong, or null.</summary>
+    public async Task<string?> AddDays(IEnumerable<DateOnly> dates, Entry pattern)
+    {
+        var was = Now();
+        var added = dates.Where(d => State.Entries.All(e => e.Date != d)).Select(d => new Entry
+        {
+            Date = d, Start = pattern.Start, End = pattern.End, BreakMinutes = pattern.BreakMinutes, IsDayOff = pattern.IsDayOff, Planned = !pattern.IsDayOff,
+        }).ToList();
+        if (added.Count == 0) return T("كل هالأيام مسجلة من قبل.", "All these days are already saved.");
+        State.Entries.AddRange(added);
+        try
+        {
+            await Save();
+        }
+        catch (ArgumentException)
+        {
+            State.Entries = was.Entries;
+            return T("في يوم وقته بيتداخل مع وردية مسجلة، أو الاستراحة أطول من الوردية. ما ضفنا إشي.", "One of the days overlaps a saved shift, or the break is longer than the shift. Nothing was added.");
+        }
+        string what = pattern.IsDayOff ? T("إجازة مدفوعة", "paid day off") : T($"من {pattern.Start:HH:mm} لـ {pattern.End:HH:mm}", $"{pattern.Start:HH:mm} to {pattern.End:HH:mm}");
+        Say(added.Count == 1 ? T($"تسجل {DayName(added[0].Date.DayOfWeek)} {added[0].Date:d/M}: {what}.", $"Saved {DayName(added[0].Date.DayOfWeek)} {added[0].Date:d/M}: {what}.")
+            : T($"انضافوا: {added.Count}، {what}.", $"Added: {added.Count}, {what}."), was, "days");
+        return null;
+    }
 
     public Task Undo()
     {
@@ -47,9 +87,10 @@ public class Store(IJSRuntime js)
     /// <summary>Adds, changes or deletes a rest. Null means there was none, or none is left.</summary>
     public Task ChangeRest(Rest? old, Rest? now)
     {
-        AllowUndo(Now(), "rest");
+        var was = Now();
         if (old is not null) State.Rests.Remove(old);
         if (now is not null) State.Rests.Add(now);
+        Say(now is null ? T("انمسحت العطلة.", "The rest was deleted.") : T($"تسجلت العطلة من {When(now.From)} لـ {When(now.To)}.", $"Rest saved: {When(now.From)} to {When(now.To)}."), was, "rest");
         return Save();
     }
 
@@ -83,7 +124,8 @@ public class Store(IJSRuntime js)
     {
         Result = State.Calculate();
         await js.InvokeVoidAsync("app.store", Key, Export());
-        await js.InvokeVoidAsync("app.showOnWidget", State.WorkingSince?.ToString("s"), State.RestingSince?.ToString("s"), State.English);
+        await js.InvokeVoidAsync("app.showOnWidget", State.WorkingSince?.ToString("s"), State.RestingSince?.ToString("s"), State.English,
+            LastShift(DateTime.Now) is { } last ? T($"آخر وردية: {last.Start:d/M}، {last.Start:HH:mm} لـ {last.End:HH:mm}", $"Last shift: {last.Start:d/M}, {last.Start:HH:mm} to {last.End:HH:mm}") : "");
         Changed?.Invoke();
     }
 
@@ -105,12 +147,14 @@ public class Store(IJSRuntime js)
         State.WorkingSince = null;
         // The clock counts from the second of the tap. Shifts are saved in whole minutes.
         var start = Minute(running);
+        var end = now;
         now = Minute(now);
         var length = now - start;
         string times = T($"{DayName(start.DayOfWeek)} {start:d/M} من {start:HH:mm} لـ {now:HH:mm}", $"{DayName(start.DayOfWeek)} {start:d/M}, {start:HH:mm}–{now:HH:mm}");
         if (length < TimeSpan.FromMinutes(1))
         {
-            Notice = T("أقل من دقيقة، فما سجلنا وردية.", "Less than a minute, so no shift was saved.");
+            int seconds = (int)(end - running).TotalSeconds;
+            Notice = T($"العدّاد اشتغل {seconds} ثانية. أقل من دقيقة ما بينحسب، فما تسجل إشي. من دقيقة وطالع بيتسجل لحاله.", $"The clock ran for {seconds} seconds. Under a minute does not count, so nothing was saved. From one minute up it is saved by itself.");
         }
         else if (length > TimeSpan.FromHours(24))
         {
@@ -252,6 +296,8 @@ public class Store(IJSRuntime js)
         DateTime from = date.ToDateTime(default), to = from.AddDays(1);
         return State.RealRests().Any(r => r.Real.From < to && from < r.Real.To) || State.RestingSince < to && from <= DateTime.Now;
     }
+
+    public Shift? LastShift(DateTime now) => State.Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).Where(s => s.End <= now).MaxBy(s => s.End);
 
     /// <summary>What the running shift is worth so far, before any break. Null in its first minute.</summary>
     public ShiftPay? LivePay(DateTime now)
