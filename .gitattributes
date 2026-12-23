@@ -1,0 +1,2 @@
+# Bundled libraries are not our code, so GitHub should not count them as the project language
+src/Payslip.App/wwwroot/lib/** linguist-vendored
