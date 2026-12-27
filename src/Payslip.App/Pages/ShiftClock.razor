@@ -34,7 +34,12 @@
     </button>
     @if (working)
     {
-        @if (live?.Parts[^1] is { Percent: > 100 } part)
+        bool early = overtime > now;
+        @if (early)
+        {
+            <p>@S.T("الإضافي ببلش الساعة", "Overtime starts at") <b><bdi dir="ltr">@overtime!.Value.ToString("HH:mm")</bdi></b>@(pause > 0 ? S.T($"، إذا أخدت استراحة {pause} دقيقة.", $", with a {pause}-minute break.") : "")</p>
+        }
+        @if (live?.Parts[^1] is { Percent: > 100 } part && !(early && part.Overtime != Overtime.None))
         {
             <p>@S.T("هلأ ساعتك على", "Now at") <b><bdi dir="ltr">@part.Percent%</bdi></b>: @S.PartReason(part)</p>
         }
@@ -65,17 +70,27 @@
 @code {
     readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
     ShiftPay? live;
+    DateTime? overtime;
+    int pause;
     int pricedMinute = -1;
     long tapped = -1000;
 
     protected override void OnInitialized()
     {
         S.Changed += Refresh;
+        FindOvertime();
         _ = Tick();
+    }
+
+    void FindOvertime()
+    {
+        overtime = S.State.WorkingSince is { } start ? S.State.OvertimeFrom(start) : null;
+        pause = S.State.UsualBreak(TimeSpan.FromHours(6));
     }
 
     void Refresh()
     {
+        FindOvertime();
         live = S.LivePay(DateTime.Now);
         StateHasChanged();
     }

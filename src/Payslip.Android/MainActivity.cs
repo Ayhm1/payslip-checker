@@ -25,7 +25,7 @@ public class MainActivity : Activity
     IValueCallback? chosen;
     // On disk, because Android may stop the app while the person chooses where to save.
     string BackupFile => Path.Combine(CacheDir!.AbsolutePath, "backup.json");
-    string StateFile => Path.Combine(FilesDir!.AbsolutePath, "state.json");
+    string StateFile => Clock.StateFile(this);
 
     protected override void OnCreate(Bundle? state)
     {
@@ -253,6 +253,9 @@ public class MainActivity : Activity
 
         [JavascriptInterface, Export("save")]
         public void Save(string name, string text) => app.RunOnUiThread(() => app.AskWhereToSave(name, text));
+
+        [JavascriptInterface, Export("share")]
+        public void Share(string text) => app.RunOnUiThread(() => app.StartActivity(Intent.CreateChooser(new Intent(Intent.ActionSend).SetType("text/plain")!.PutExtra(Intent.ExtraText, text)!, (string?)null)));
 
         [JavascriptInterface, Export("addWidget")]
         public bool AddWidget()

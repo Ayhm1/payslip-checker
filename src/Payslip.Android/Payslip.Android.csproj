@@ -8,15 +8,17 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>com.ayhm1.payslip</ApplicationId>
-    <ApplicationVersion>5</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4</ApplicationDisplayVersion>
+    <ApplicationVersion>6</ApplicationVersion>
+    <ApplicationDisplayVersion>1.5</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-    <!-- arm for older phones, x64 for the emulator. -->
-    <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
+    <!-- arm for older phones, x64 for the emulator, left out with -p:PhoneOnly=true. -->
+    <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(PhoneOnly)' != 'true'">$(RuntimeIdentifiers);android-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="Mono.Android.Export" />
+    <ProjectReference Include="../Payslip.Core/Payslip.Core.csproj" />
   </ItemGroup>
 
 </Project>

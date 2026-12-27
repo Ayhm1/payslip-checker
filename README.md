@@ -10,9 +10,10 @@ month with weeks that cross into it, and compares the result with the payslip.
 
 - **First open:** choose Arabic or English, enter the hourly pay, and start.
 - **Clock:** one tap starts the day, the next one ends it and saves the shift. The Android app has a home screen widget that
-  does the same without opening the app.
+  does the same without opening the app, and shows the month's pay and when overtime starts.
 - **Repeat:** save the same shift on many days at once.
 - **Reader:** choose a photo or PDF of a payslip or an hours sheet. It is read on the phone and never uploaded.
+- **Letter:** if the payslip is short, a message to payroll is ready in Hebrew, with the hours that differ.
 - **Deductions:** income tax, national insurance and health insurance are compared with what the 2026 rates give.
 
 ## Run it
@@ -37,6 +38,7 @@ The Android app also needs the Android SDK and `dotnet workload install android`
 | `src/Payslip.Core/PayslipReader.cs` | Finds hours and deductions in the text of a payslip. Hours count only when hours x rate = amount |
 | `src/Payslip.Core/TimesheetReader.cs` | Finds shifts in the text of an hours sheet |
 | `src/Payslip.Core/TaxRules.cs` | Expected income tax, national and health insurance |
+| `src/Payslip.Core/AppState.cs` | What the app saves, shared by the app and the widget |
 | `src/Payslip.Android` | The same app inside an APK with no internet permission, plus the widget |
 | `src/Payslip.App` | The phone app, in Arabic and English (Blazor WebAssembly) |
 

@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
-using Payslip.Core;
 
-namespace Payslip.App;
+namespace Payslip.Core;
 
 /// <summary>One saved day: a shift, or a paid day off. A day with no entry is a free day.</summary>
 public class Entry
@@ -52,12 +51,17 @@ public class AppState
     public bool English { get; set; }
     /// <summary>The welcome was finished, so it is not shown again.</summary>
     public bool Greeted { get; set; }
+    /// <summary>Other people see the home screen, so the widget can leave the money out.</summary>
+    public bool HideWidgetMoney { get; set; }
     /// <summary>The rate now. Earlier months may have an older one.</summary>
     public decimal AgreedRate { get; set; }
     public List<OldRate> OldRates { get; set; } = [];
 
     public decimal RateOn(DateTime day) =>
         OldRates.Where(r => DateOnly.FromDateTime(day) < r.Before).MinBy(r => r.Before)?.Rate ?? AgreedRate;
+
+    public decimal Pay(ShiftPay s) => s.Parts.Sum(p => p.Money(RateOn(s.Shift.Start)));
+
     public bool SixDayWeek { get; set; }
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
     public TimeOnly RestStart { get; set; } = new(16, 0);
@@ -116,6 +120,82 @@ public class AppState
         DateOnly first = new(month.Year, month.Month, 1), next = first.AddMonths(1);
         return Calculate(Entries.Where(e => first.AddDays(-7) < e.Date && e.Date < next.AddDays(7)).ToList())
             .Where(p => DateOnly.FromDateTime(p.Shift.Start) is var day && first <= day && day < next).ToList();
+    }
+
+    /// <summary>The break of the latest long shift, and none in a short one.</summary>
+    public int UsualBreak(TimeSpan length) => length < TimeSpan.FromHours(6) ? 0
+        : Entries.Where(e => !e.IsDayOff && e.ToShift() is var s && s.End - s.Start >= TimeSpan.FromHours(6)).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
+
+    /// <summary>Saves a shift from the clock, in whole minutes. It replaces a day off and the planned shifts it covers, and returns those.</summary>
+    public (Entry Added, List<Entry> Planned) AddWorked(DateTime start, DateTime end)
+    {
+        var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(end), BreakMinutes = UsualBreak(end - start) };
+        Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
+        var planned = Entries.Where(e => e.Planned && e.ToShift() is var s && s.Start < end && start < s.End).ToList();
+        Entries.RemoveAll(planned.Contains);
+        Entries.Add(entry);
+        return (entry, planned);
+    }
+
+    /// <summary>When overtime begins in a shift that started then, with the usual break. Null when it cannot be told.</summary>
+    public DateTime? OvertimeFrom(DateTime start)
+    {
+        start = start.AddTicks(-(start.Ticks % TimeSpan.TicksPerMinute));
+        var date = DateOnly.FromDateTime(start);
+        // Only what was worked before it, this week, can bring overtime closer.
+        var before = Entries.Where(e => date.AddDays(-7) < e.Date && (e.IsDayOff ? e.Date < date : e.ToShift().End <= start)).ToList();
+        int pause = UsualBreak(TimeSpan.FromHours(6));
+        bool HasOvertime(int minutes)
+        {
+            var end = start.AddMinutes(minutes);
+            Entry shift = new() { Date = date, Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(end), BreakMinutes = pause };
+            return Calculate([.. before, shift])[^1].Parts.Any(p => p.Overtime != Overtime.None);
+        }
+        // The first length with a minute of overtime, by halving.
+        int low = pause + 1, high = pause + 10 * 60;
+        if (high >= 24 * 60) return null;
+        if (HasOvertime(low)) return start;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (HasOvertime(middle)) high = middle;
+            else low = middle + 1;
+        }
+        return start.AddMinutes(low - 1);
+    }
+
+    /// <summary>Counts the shifts that were tapped on the widget and not saved by the app yet.</summary>
+    public void AddTaps(IEnumerable<DateTime> shiftTaps)
+    {
+        foreach (var tap in shiftTaps)
+        {
+            var time = tap.AddTicks(-(tap.Ticks % TimeSpan.TicksPerMinute));
+            if (WorkingSince is not { } start)
+            {
+                WorkingSince = time;
+                continue;
+            }
+            WorkingSince = null;
+            start = start.AddTicks(-(start.Ticks % TimeSpan.TicksPerMinute));
+            if (time <= start || time - start > TimeSpan.FromHours(24)) continue;
+            var was = Entries.ToList();
+            try
+            {
+                AddWorked(start, time);
+                Validate();
+            }
+            catch (ArgumentException)
+            {
+                Entries = was;
+            }
+        }
+    }
+
+    /// <summary>What this month's finished shifts are worth before tax, and their minutes.</summary>
+    public (decimal Money, int Minutes) MonthSoFar(DateTime now)
+    {
+        var worked = Calculate(DateOnly.FromDateTime(now)).Where(p => p.Shift.End <= now).ToList();
+        return (worked.Sum(Pay), worked.Sum(p => p.Parts.Sum(x => x.Minutes)));
     }
 
     /// <summary>Throws when the saved days cannot all be true.</summary>

@@ -161,4 +161,58 @@ public class OvertimeTests
         Assert.Equal([360m, 105m, 60m], lines.Select(l => l.OwedMoney));
         Assert.Equal(30m, lines.Sum(l => l.MissingMoney));
     }
+
+    static readonly DateTime Monday7 = new(2026, 11, 2, 7, 0, 30);
+
+    static AppState Saved(params Entry[] days) => new() { AgreedRate = 50, Entries = [.. days] };
+    static Entry Day(int day, int start, int end, int pause = 30) => new() { Date = new(2026, 11, day), Start = new(start, 0), End = new(end, 0), BreakMinutes = pause };
+
+    [Fact]
+    public void OvertimeFrom_CountsTheDayTheBreakAndTheWeek()
+    {
+        string? From(AppState state, DateTime start) => state.OvertimeFrom(start)?.ToString("d/M HH:mm");
+        Assert.Equal("2/11 16:06", From(Saved(), Monday7));
+        Assert.Equal("2/11 16:21", From(Saved(Day(1, 7, 16, 45)), Monday7));
+        // A night shift: 7 hours and the break.
+        Assert.Equal("3/11 05:30", From(Saved(), Monday7.AddHours(15)));
+        // 42 hours are already full.
+        Assert.Equal("6/11 07:00", From(Saved([.. Enumerable.Range(1, 5).Select(d => Day(d, 7, 18))]), Monday7.AddDays(4)));
+        // The second shift of the day continues the first one.
+        Assert.Equal("2/11 17:06", From(Saved(Day(2, 8, 12, 0)), Monday7.AddHours(5)));
+    }
+
+    [Fact]
+    public void AddTaps_SavesAShiftTheAppHasNotSeen()
+    {
+        var state = Saved(Day(2, 7, 16));
+        state.Entries[0].Planned = true;
+        state.AddTaps([Monday7, Monday7.AddHours(8), Monday7.AddHours(20)]);
+        var worked = Assert.Single(state.Entries);
+        Assert.Equal((new TimeOnly(7, 0), new TimeOnly(15, 0), 30), (worked.Start, worked.End, worked.BreakMinutes));
+        Assert.Equal(new DateTime(2026, 11, 3, 3, 0, 0), state.WorkingSince);
+        Assert.Equal((375m, 450), state.MonthSoFar(Monday7.AddHours(9)));
+        Assert.Equal((0m, 0), state.MonthSoFar(Monday7.AddHours(2)));
+    }
+
+    [Fact]
+    public void AddTaps_LeavesOutWhatOverlaps()
+    {
+        var state = Saved(Day(2, 7, 16));
+        state.AddTaps([Monday7.AddHours(1), Monday7.AddHours(3)]);
+        Assert.Equal(new TimeOnly(16, 0), Assert.Single(state.Entries).End);
+        Assert.Null(state.WorkingSince);
+    }
+
+    [Fact]
+    public void Letter_NamesOnlyTheLinesThatDiffer()
+    {
+        var owed = OvertimeCalculator.Calculate([Net(Monday, 10)], SixDay);
+        var paid = new Dictionary<int, decimal> { [100] = 8, [125] = .5m };
+        string letter = PayslipComparer.Letter(new(2026, 11, 1), PayslipComparer.Compare(owed, 40, paid, 40), 40, 40);
+        Assert.Contains("11/2026", letter);
+        Assert.Contains("75.00", letter);
+        Assert.Contains("שעות 125%: לפי הרישום שלי 2, בתלוש 0.5.", letter);
+        Assert.DoesNotContain("100%", letter);
+        Assert.DoesNotContain("שכר לשעה", letter);
+    }
 }

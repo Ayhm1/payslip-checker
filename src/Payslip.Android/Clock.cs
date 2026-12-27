@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
 using Android.Content;
+using Payslip.Core;
 
 namespace Payslip.Android;
 
@@ -58,6 +60,25 @@ public class Clock(Context context)
             .PutString("taps", string.Join('\n', taps))!
             .Commit();
         Widget.Draw(context);
+    }
+
+    public static string StateFile(Context context) => Path.Combine(context.FilesDir!.AbsolutePath, "state.json");
+
+    /// <summary>The app's saved days, with the taps it has not seen yet. Null when there are none to read: the widget works without them.</summary>
+    public AppState? State()
+    {
+        try
+        {
+            if (!File.Exists(StateFile(context))) return null;
+            var state = JsonSerializer.Deserialize<AppState>(File.ReadAllText(StateFile(context)));
+            state?.AddTaps(Taps.Where(t => t.StartsWith("shift ")).Select(t => Parse(t["shift ".Length..])!.Value));
+            return state;
+        }
+        catch (Exception e)
+        {
+            global::Android.Util.Log.Warn("Payslip", e.ToString());
+            return null;
+        }
     }
 
     DateTime? Read(string name) => Parse(saved.GetString(name, null));

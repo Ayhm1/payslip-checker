@@ -13,6 +13,7 @@ Private sector only. Source: Kol Zchut guides, read on 22 December 2026. They ar
 | Order | daily overtime first, the rest fills the weekly base | [A], [C] |
 | Weekly rest | 36 hours, +50%, so 150 / 175 / 200% | [Weekly rest][D] |
 | Paid day off | counts toward the weekly base | [C] |
+| Minimum wage, adults | 35.40 an hour since April 2026. Under 18 it is lower, and the app only says so | [Minimum wage][F] |
 
 Tests named `KolZchut_*` copy the inputs and results of worked examples on these pages.
 
@@ -43,15 +44,17 @@ The estimate looks at one month alone. Tax is really corrected over the year, an
 - The rest day can be Friday, Saturday or Sunday, for workers of different faiths. The guides we read do not list the days.
 - A paid day off counts as one full day of the chosen week type. It is not priced. In a 5-day week with no short day chosen it counts as
   the short one (7:36), so a day off never creates overtime by itself.
+- The hour at which overtime starts is told in advance with the break of the latest long shift, 30 minutes if there was none.
 - A shift that has not ended yet is a plan. It is shown apart and is not in the month total or the payslip check.
 
 ## Not covered
 
 Public sector, hotels, entertainment halls, sector agreements (some pay a night premium), holidays, monthly salaried workers,
-managers and others excluded from the law, travel, minimum wage, clock-change nights.
+managers and others excluded from the law, travel, clock-change nights.
 
 [A]: https://www.kolzchut.org.il/he/גמול_עבור_שעות_נוספות
 [B]: https://www.kolzchut.org.il/he/עבודה_במשמרת_לילה
 [C]: https://www.kolzchut.org.il/he/יום_עבודה_ושבוע_עבודה
 [D]: https://www.kolzchut.org.il/he/תגמול_עבור_העסקה_ביום_המנוחה
 [E]: https://www.kolzchut.org.il/he/חובת_ביטוח_פנסיוני_לעובדים
+[F]: https://www.kolzchut.org.il/he/שכר_מינימום

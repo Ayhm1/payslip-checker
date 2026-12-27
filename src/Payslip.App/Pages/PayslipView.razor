@@ -104,6 +104,17 @@
 @if (ready)
 {
     <p class="verdict @(matches ? "" : missing > 0 ? "error" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by")) <bdi dir="ltr">@(matches ? "" : Store.Money(Math.Abs(missing)))</bdi></p>
+    @if (!matches && missing > 0)
+    {
+        string letter = PayslipComparer.Letter(S.Month, lines, agreed, paidRate);
+        <details class="letter">
+            <summary>@S.T("رسالة جاهزة للمحاسبة، بالعبري", "A ready message to payroll, in Hebrew")</summary>
+            <p>@S.T($"بتقول إنه شكله ناقصك {missing:N2} ₪، وبأي ساعات، وبتطلب منهم يفحصوا. تأكد من ساعاتك قبل ما تبعتها.", $"It says that ₪{missing:N2} seems to be missing and in which hours, and asks them to check. Check your hours before you send it.")</p>
+            <blockquote lang="he" dir="rtl">@letter</blockquote>
+            <button type="button" class="main" @onclick="() => Send(letter)">@S.T("ابعتها", "Send it")</button>
+            <p role="status">@sent</p>
+        </details>
+    }
 }
 </section>
 
@@ -164,7 +175,14 @@
     List<Shift> foundShifts = [];
     int? progress;
     bool needsPassword;
-    string? password, message;
+    string? password, message, sent;
+
+    async Task Send(string letter) => sent = await JS.InvokeAsync<string>("app.share", letter) switch
+    {
+        "copied" => S.T("انتسخت. الزقها وين ما بدك.", "Copied. Paste it where you like."),
+        "failed" => S.T("ما انتسخت. علّم على النص وانسخه بإيدك.", "Not copied. Select the text and copy it yourself."),
+        _ => null,
+    };
 
     Task Set(Action<decimal> change, decimal value)
     {

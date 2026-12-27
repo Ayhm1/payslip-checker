@@ -105,7 +105,7 @@ public class Store(IJSRuntime js)
 
     public string T(string arabic, string english) => State.English ? english : arabic;
 
-    public decimal Pay(ShiftPay s) => s.Parts.Sum(p => p.Money(State.RateOn(s.Shift.Start)));
+    public decimal Pay(ShiftPay s) => State.Pay(s);
 
     /// <summary>A shift that is still ahead is a plan, so it is not owed yet.</summary>
     public static bool Worked(ShiftPay s) => s.Shift.End <= DateTime.Now;
@@ -176,13 +176,8 @@ public class Store(IJSRuntime js)
         }
         else
         {
-            int pause = length < TimeSpan.FromHours(6) ? 0 : State.Entries.Where(e => !e.IsDayOff && e.ToShift() is var s && s.End - s.Start >= TimeSpan.FromHours(6)).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
-            var entry = new Entry { Date = DateOnly.FromDateTime(start), Start = TimeOnly.FromDateTime(start), End = TimeOnly.FromDateTime(now), BreakMinutes = pause };
-            State.Entries.RemoveAll(e => e.Date == entry.Date && e.IsDayOff);
-            // A repeated shift is only a plan, so the real times replace it.
-            var planned = State.Entries.Where(e => e.Planned && e.ToShift() is var s && s.Start < now && start < s.End).ToList();
-            State.Entries.RemoveAll(planned.Contains);
-            State.Entries.Add(entry);
+            var (entry, planned) = State.AddWorked(start, now);
+            int pause = entry.BreakMinutes;
             try
             {
                 await Save();

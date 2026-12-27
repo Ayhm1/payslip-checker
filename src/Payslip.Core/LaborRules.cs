@@ -9,6 +9,8 @@ public static class LaborRules
     public const int ShortDay = 7 * 60 + 36;
     public const int FirstOvertimeBlock = 2 * 60;
     public const int RestHours = 36;
+    /// <summary>For adults, by the hour, since April 2026.</summary>
+    public const decimal MinimumWage = 35.40m;
 
     /// <summary>Net minutes in a day before daily overtime starts.</summary>
     public static int DailyLimit(DateOnly date, bool isNight, WorkTerms terms)

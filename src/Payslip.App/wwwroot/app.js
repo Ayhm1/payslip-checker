@@ -273,6 +273,16 @@ window.app = {
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
     },
+    /** The phone's own share menu, or a copy where there is none. */
+    async share(text) {
+        if (window.Android) return window.Android.share(text), 'shared';
+        try {
+            if (navigator.share) return await navigator.share({ text }), 'shared';
+            return await navigator.clipboard.writeText(text), 'copied';
+        } catch (e) {
+            return e.name === 'AbortError' ? 'cancelled' : 'failed';
+        }
+    },
     /** Returns the text lines of the chosen photo or PDF. Everything runs on this phone. */
     async read(input, password, dotnet) {
         const file = input.files[0];

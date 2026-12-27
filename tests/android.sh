@@ -32,7 +32,7 @@ adb root; adb wait-for-device
 open
 find_text 'English'; shot 1-welcome
 tap 'عربي'; find_text 'أجر الساعة'; shot 1-hourly-pay
-tap 'يلا نبلش'; find_text 'بلش اليوم'
+tap 'أجر الساعة'; adb shell input text 52; adb shell input keyevent 66; find_text 'بلش اليوم'
 # The settings tab, by its place, because other texts name it too. The button is at its end.
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
 tap 'حط كبسة'; sleep 3; shot 2-pin-widget
@@ -57,13 +57,17 @@ adb shell am force-stop $app; open; find_text 'نهاية العطلة'
 # A nine hour shift with the app closed and the phone restarted in between, using only the widget.
 adb root; adb wait-for-device; adb shell settings put global auto_time 0
 # Later than now, because the clock must not run backwards.
-adb shell date 010507002027.10; widget shift; sleep 2; shot 9-long-start
+adb shell date 010507002027.10; widget shift; adb shell input keyevent HOME; sleep 2; find_text 'الإضافي من 16:06'; shot 9-long-start
 adb shell am force-stop $app
 adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15
 # The connection can drop once more right after the restart.
 for _ in 1 2 3 4 5; do adb root && break; sleep 5; done; adb wait-for-device
 adb shell settings put global auto_time 0; adb shell date 010516052027.40; sleep 2
-widget shift; sleep 2; shot 10-long-end
+widget shift; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2
+# A restart goes back to the first page of the home screen, and the widget is on the second.
+adb shell input swipe 900 1100 100 1100 200; sleep 2
+# The app is still closed, so the widget worked out this money by itself.
+find_text '₪446'; shot 10-long-end
 open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
 saved=$(adb shell cat /data/data/$app/files/state.json)
 echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
@@ -78,5 +82,21 @@ tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
 tap '(?i:save)'; sleep 3; shot 14-saved
 size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
 echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
+
+# The widget in its other sizes, for the pictures: hold it, then pull an edge of its frame.
+pull() {
+  read -r a b c d <<< "$(screen | grep -oP 'class="[^"]*AppWidgetHostView".*?bounds="\K[^"]+' | grep -v '\[0,0\]' | tail -1 | tr -c '0-9\n' ' ' | tr -s ' ')"
+  echo "Widget at $a $b $c $d"; x=$(((a + c) / 2)); y=$(((b + d) / 2))
+  adb shell input swipe $((x + 40)) $((y - 40)) $((x + 40)) $((y - 40)) 1200; sleep 1; shot "$2-frame"
+  if [ "$1" = down ]; then adb shell input swipe $x $d $x $((d + 700)) 1500
+  elif [ "$1" = up ]; then adb shell input swipe $x $d $x $((b + 60)) 1500
+  else adb shell input swipe $a $y $((c - 120)) $y 1500; fi
+  sleep 1; adb shell input tap 540 2000; sleep 2; shot "$2"
+}
+adb shell input keyevent HOME; sleep 2; adb shell input swipe 900 1100 100 1100 200; sleep 2
+pull down 15-tall || true
+widget shift; sleep 2; shot 16-tall-working
+pull up 17-low || true
+pull side 18-small || true
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
 echo PASSED

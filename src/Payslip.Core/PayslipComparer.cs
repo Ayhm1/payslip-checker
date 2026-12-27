@@ -18,4 +18,21 @@ public static class PayslipComparer
             })
             .ToList();
     }
+
+    /// <summary>A message to payroll, in Hebrew, with every line that differs.</summary>
+    public static string Letter(DateOnly month, IEnumerable<ComparisonLine> lines, decimal agreedRate, decimal paidRate)
+    {
+        var all = lines.ToList();
+        List<string> text =
+        [
+            "שלום,",
+            $"בדקתי את תלוש השכר של {month:MM/yyyy} מול השעות שעבדתי, ונראה שחסרים בו כ-{all.Sum(l => l.MissingMoney):N2} ש\"ח ברוטו.",
+        ];
+        if (paidRate != agreedRate) text.Add($"שכר לשעה: סוכם {agreedRate:0.00} ש\"ח, בתלוש {paidRate:0.00} ש\"ח.");
+        text.AddRange(all.Where(l => Math.Abs(l.OwedHours - l.PaidHours) > .05m)
+            .Select(l => $"שעות {l.Percent}%: לפי הרישום שלי {l.OwedHours:0.##}, בתלוש {l.PaidHours:0.##}."));
+        text.Add("אשמח לבדיקה ולתשובה. אפשר לקבל ממני את פירוט המשמרות.");
+        text.Add("תודה");
+        return string.Join('\n', text);
+    }
 }
