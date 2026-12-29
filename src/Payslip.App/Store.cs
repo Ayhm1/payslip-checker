@@ -411,6 +411,18 @@ public class Store(IJSRuntime js)
         }).ToHashSet();
     }
 
+    /// <summary>Changes a term of the work, and tells when past months are now worth something else.</summary>
+    public void ChangeTerm(Action change)
+    {
+        // The snapshot shares the state itself, and here the state is what changes.
+        var was = Now() with { State = JsonSerializer.Deserialize<AppState>(Export())! };
+        decimal paid = PastPay();
+        change();
+        if (PastPay() != paid) Say(T("تغيّر الحساب بالشهور القديمة كمان.", "The pay of past months changed too."), was, "terms");
+    }
+
+    decimal PastPay() => State.Calculate(State.Entries).Where(p => p.Shift.Start < new DateTime(Time.Year, Time.Month, 1)).Sum(Pay);
+
     public Shift? LastShift(DateTime now) => State.Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).Where(s => s.End <= now).MaxBy(s => s.End);
 
     /// <summary>What the running shift would be worth if it ended now, with the same break it would be saved with. Null in its first minute, and when it overlaps a saved shift.</summary>

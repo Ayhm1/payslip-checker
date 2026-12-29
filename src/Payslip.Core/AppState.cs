@@ -82,6 +82,11 @@ public class AppState
     public int RestMinutes => RestEnd is { } end ? end - (int)RestStart.ToTimeSpan().TotalMinutes : LaborRules.RestHours * 60;
     public DayOfWeek? ShortDay { get; set; }
     public decimal CreditPoints { get; set; } = 2.25m;
+    /// <summary>A paid break is not taken off the hours. Null until the person says so, and then it is taken off.</summary>
+    public bool? PaidBreak { get; set; }
+
+    /// <summary>The shift with the break that is really taken off.</summary>
+    public Shift ToPay(Entry e) => PaidBreak == true ? e.ToShift() with { BreakMinutes = 0 } : e.ToShift();
 
     /// <summary>Set while the shift clock, or the rest clock, is running.</summary>
     public DateTime? WorkingSince { get; set; }
@@ -136,7 +141,7 @@ public class AppState
     }
 
     /// <summary>The break of the latest long shift, and none in a short one. A break too long for a 6-hour shift was one time only.</summary>
-    public int UsualBreak(TimeSpan length) => length < TimeSpan.FromHours(6) ? 0
+    public int UsualBreak(TimeSpan length) => PaidBreak == true || length < TimeSpan.FromHours(6) ? 0
         : Entries.Where(e => !e.IsDayOff && e.BreakMinutes < 6 * 60 && e.ToShift() is var s && s.End - s.Start >= TimeSpan.FromHours(6)).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
 
     /// <summary>A shift this long is more likely a clock that was left running.</summary>
@@ -249,6 +254,6 @@ public class AppState
         int first = SixDayWeek || ShortDay is not null ? int.MaxValue : LaborRules.ShortDay;
         var off = entries.Where(e => e.IsDayOff).OrderBy(e => e.Date).GroupBy(e => OvertimeCalculator.WeekStart(e.Date))
             .SelectMany(w => w.Select((e, i) => new PaidAbsence(e.Date, Math.Min(i == 0 ? first : int.MaxValue, LaborRules.DailyLimit(e.Date, false, Terms)))));
-        return OvertimeCalculator.Calculate(entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()), Terms, off);
+        return OvertimeCalculator.Calculate(entries.Where(e => !e.IsDayOff).Select(ToPay), Terms, off);
     }
 }

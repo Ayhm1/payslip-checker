@@ -131,8 +131,15 @@
                 <div class="times">
                     <label>@S.T("من", "From") <InputDate Type="InputDateType.Time" @bind-Value="start" /></label>
                     <label>@S.T("لحد", "To") <InputDate Type="InputDateType.Time" @bind-Value="end" /></label>
-                    <label>@S.T("استراحة (دقايق)", "Break (min)") <NumberBox Value="draft.BreakMinutes" ValueChanged="v => draft.BreakMinutes = (int)v" step="1" inputmode="numeric" /></label>
+                    @if (S.State.PaidBreak != true)
+                    {
+                        <label>@S.T("استراحة (دقايق)", "Break (min)") <NumberBox Value="draft.BreakMinutes" ValueChanged="v => draft.BreakMinutes = (int)v" step="1" inputmode="numeric" /></label>
+                    }
                 </div>
+                @if (S.State.PaidBreak == true)
+                {
+                    <p class="note">@S.T("الاستراحة مدفوعة، فما بتنخصم. بتغيّرها من شروطي.", "The break is paid, so nothing is taken off. You can change that in My terms.")</p>
+                }
                 @if (start is { } from && end is { } to && from != to)
                 {
                     int length = ((int)(to - from).TotalMinutes + 1440) % 1440;
@@ -311,7 +318,7 @@
         var near = S.State.Entries.Where(e => e != saved && Math.Abs(e.Date.DayNumber - selected.DayNumber) <= 7).Append(entry).ToList();
         try
         {
-            return S.State.Calculate(near).Find(r => r.Shift == entry.ToShift());
+            return S.State.Calculate(near).Find(r => r.Shift == S.State.ToPay(entry));
         }
         catch (ArgumentException)
         {

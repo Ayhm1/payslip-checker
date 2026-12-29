@@ -304,6 +304,21 @@ public class OvertimeTests
     }
 
     [Fact]
+    public void APaidBreakIsNotTakenOff()
+    {
+        var state = Saved(Day(3, 7, 17));
+        state.Entries[0].BreakMinutes = 30;
+        int Minutes() => state.Calculate(state.Entries).Sum(p => p.Parts.Sum(x => x.Minutes));
+        Assert.Equal(570, Minutes());
+        state.PaidBreak = true;
+        Assert.Equal((600, 0), (Minutes(), state.AddWorked(Monday7.AddDays(7), Monday7.AddDays(7).AddHours(9)).Added.BreakMinutes));
+        // Answering no brings back what was written on the day.
+        state.PaidBreak = false;
+        state.Entries.RemoveAt(1);
+        Assert.Equal(570, Minutes());
+    }
+
+    [Fact]
     public void AddTaps_TellsWhatTheLastTapDid()
     {
         Tapped Did(params DateTime[] taps) => Saved(Day(3, 7, 16)).AddTaps(taps);

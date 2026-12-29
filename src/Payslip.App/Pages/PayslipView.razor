@@ -142,11 +142,24 @@
     <section class="found card">
         <h2>@S.T("هيك قرأنا الورقة", "This is what the sheet says")</h2>
         <ul>
-            @foreach (var s in foundShifts)
+            @foreach (var s in foundShifts.Select(WithBreak))
             {
-                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <span>@S.T($"{s.Start:HH:mm} لـ {s.End:HH:mm}", $"{s.Start:HH:mm} to {s.End:HH:mm}")</span> <small>@S.T(s.BreakMinutes == 0 ? "بدون استراحة" : Arabic.Break(s.BreakMinutes), s.BreakMinutes == 0 ? "no break" : $"{s.BreakMinutes}-minute break")</small></li>
+                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <span>@S.T($"{s.Start:HH:mm} لـ {s.End:HH:mm}", $"{s.Start:HH:mm} to {s.End:HH:mm}")</span>
+                    <small>@(S.State.PaidBreak == true ? S.T("استراحة مدفوعة", "paid break") : s.BreakMinutes == 0 ? S.T("بدون استراحة", "no break") : S.T(Arabic.Break(s.BreakMinutes), $"{s.BreakMinutes}-minute break"))</small></li>
             }
         </ul>
+        <fieldset>
+            <legend>@S.T("الاستراحة مدفوعة؟", "Is your break paid?")</legend>
+            <div class="choices">
+                <button type="button" aria-pressed="@(S.State.PaidBreak == true ? "true" : "false")" @onclick="() => SetPaidBreak(true)">@S.T("آه", "Yes")</button>
+                <button type="button" aria-pressed="@(S.State.PaidBreak == false ? "true" : "false")" @onclick="() => SetPaidBreak(false)">@S.T("لا، بتنخصم", "No, it is taken off")</button>
+            </div>
+        </fieldset>
+        @if (S.State.PaidBreak == false && foundShifts.Any(NoBreak))
+        {
+            <label>@S.T("كم دقيقة بتنخصم من كل وردية فوق 6 ساعات؟", "Minutes taken off each shift over 6 hours")
+                <NumberBox Value="sheetBreak" Max="120" ValueChanged="v => sheetBreak = (int)v" step="1" inputmode="numeric" /></label>
+        }
         @if (unread.Count > 0)
         {
             <p class="ask">@S.T("في أيام ما قدرنا نقراها، سجلها بإيدك:", "Some days could not be read. Enter them yourself:") <bdi>@string.Join(S.T("، ", ", "), unread.Select(d => $"{d:d/M}"))</bdi></p>
@@ -267,6 +280,18 @@
     DotNetObjectReference<PayslipView>? self;
     List<Shift> foundShifts = [];
     List<DateOnly> unread = [];
+    /// <summary>What is taken off a shift for which the sheet shows no break.</summary>
+    int sheetBreak;
+
+    static bool NoBreak(Shift s) => s.BreakMinutes == 0 && s.End - s.Start > TimeSpan.FromHours(6);
+    Shift WithBreak(Shift s) => S.State.PaidBreak == false && NoBreak(s) ? s with { BreakMinutes = sheetBreak } : s;
+
+    Task SetPaidBreak(bool paid)
+    {
+        S.Say(null);
+        S.ChangeTerm(() => S.State.PaidBreak = paid);
+        return S.Save();
+    }
     int? progress;
     bool needsPassword;
     string? password, message, sent;
@@ -316,6 +341,7 @@
     {
         message = null;
         foundShifts = [];
+        sheetBreak = 0;
         progress = 0;
         StateHasChanged();
         self ??= DotNetObjectReference.Create(this);
@@ -378,7 +404,7 @@
     async Task AddShifts()
     {
         var taken = S.State.Entries.Select(e => e.Date).ToHashSet();
-        var fresh = foundShifts.Where(s => !taken.Contains(DateOnly.FromDateTime(s.Start))).ToList();
+        var fresh = foundShifts.Select(WithBreak).Where(s => !taken.Contains(DateOnly.FromDateTime(s.Start))).ToList();
         int skipped = foundShifts.Count - fresh.Count;
         var was = S.Now();
         S.State.Entries.AddRange(fresh.Select(s => new Entry { Date = DateOnly.FromDateTime(s.Start), Start = TimeOnly.FromDateTime(s.Start), End = TimeOnly.FromDateTime(s.End), BreakMinutes = s.BreakMinutes }));

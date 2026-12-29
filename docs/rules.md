@@ -49,7 +49,7 @@ The estimate looks at one month alone. Tax is really corrected over the year, an
 
 - A shift that crosses midnight belongs to the day and week in which it starts. The guides do not say.
 - With two shifts in a day, one of them at night, the whole day gets the 7-hour limit. The guides do not say.
-- The break is unpaid and falls in the middle of the shift.
+- The break is unpaid and falls in the middle of the shift, unless the user says that it is paid. A paid break counts as working time, for overtime too, in every month.
 - Rest starts and ends at the same hours every week. The user sets both; the end starts at 36 hours, and a shorter rest shows a warning.
   The rest that was really taken is saved too, but does not change the pay. Real Shabbat entry times move, so Friday-evening pay can be off.
 - The rest day can be Friday, Saturday or Sunday, for workers of different faiths. The guides we read do not list the days.

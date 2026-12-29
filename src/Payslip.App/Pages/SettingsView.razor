@@ -104,6 +104,14 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
         <small>@S.T("بهاليوم الإضافي ببلش أبكر بساعة.", "Overtime starts an hour earlier on that day.")</small>
     </label>
 }
+<fieldset>
+    <legend>@S.T("الاستراحة مدفوعة؟", "Is your break paid?")</legend>
+    <div class="choices">
+        <button type="button" aria-pressed="@Pressed(st.PaidBreak == true)" @onclick="() => ChangeTerm(() => st.PaidBreak = true)">@S.T("آه", "Yes")</button>
+        <button type="button" aria-pressed="@Pressed(st.PaidBreak == false)" @onclick="() => ChangeTerm(() => st.PaidBreak = false)">@S.T("لا، بتنخصم", "No, it is taken off")</button>
+    </div>
+    <small>@(st.PaidBreak == true ? S.T("ولا وردية بتنخصم منها استراحة.", "No break is taken off any shift.") : S.T("بتنخصم الدقايق المكتوبة بكل يوم.", "The minutes written on each day are taken off."))</small>
+</fieldset>
 <label>@S.T("نقاط الضريبة (נקודות זיכוי)", "Tax credit points (נקודות זיכוי)")
     <NumberBox Value="st.CreditPoints" Max="50" ValueChanged="v => Set(() => st.CreditPoints = v)" step="0.25" />
     <small>@S.T("رجال 2.25، نساء 2.75، ومع أولاد أكتر. بتنزّل الضريبة، ما بتغيّر الأجر.", "Men 2.25, women 2.75, more with children. They lower the tax, not the pay.")</small>
@@ -167,16 +175,7 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     Task ChangeRate(decimal rate) => Set(() => S.State.ChangeRate(rate, DateOnly.FromDateTime(S.Time)));
 
     /// <summary>These terms count in every month, so a change that moves the pay of past months says so, with a way back.</summary>
-    Task ChangeTerm(Action change) => Set(() =>
-    {
-        // The snapshot shares the state itself, and here the state is what changes.
-        var was = S.Now() with { State = JsonSerializer.Deserialize<AppState>(S.Export())! };
-        decimal paid = PastPay();
-        change();
-        if (PastPay() != paid) S.Say(S.T("تغيّر الحساب بالشهور القديمة كمان.", "The pay of past months changed too."), was, "terms");
-    });
-
-    decimal PastPay() => S.State.Calculate(S.State.Entries).Where(p => p.Shift.Start < new DateTime(S.Time.Year, S.Time.Month, 1)).Sum(S.Pay);
+    Task ChangeTerm(Action change) => Set(() => S.ChangeTerm(change));
 
     /// <summary>A raise stays after the one before it, or that older pay would be lost.</summary>
     Task MoveRaise(OldRate last, DateOnly month) => Set(() =>
