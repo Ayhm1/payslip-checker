@@ -21,20 +21,19 @@ public class Clock(Context context)
     public string Last => saved.GetString("last", "")!;
     public string[] Taps => saved.GetString("taps", "")!.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    /// <summary>Does what the tap means, and returns what to tell about it.</summary>
+    /// <summary>Does what the tap means. The widget itself shows it, so there is something to tell only when nothing was saved.</summary>
     public string? Tap(string what, DateTime now)
     {
         DateTime? working = WorkingSince, resting = RestingSince;
-        string last = Last, said = "";
+        string last = Last;
+        string? said = null;
         if (what == "shift" && working is { } start)
         {
             // The app saves whole minutes, so a shift that ends in its first minute is not saved.
             bool tooShort = now - start < TimeSpan.FromMinutes(1) && now.Minute == start.Minute;
-            said = tooShort ? Text("أقل من دقيقة، ما تسجل إشي", "Under a minute, nothing saved") : Text($"تسجلت الوردية من {start:HH:mm} لـ {now:HH:mm}", $"Shift saved, {start:HH:mm} to {now:HH:mm}");
-            if (!tooShort) last = said;
+            if (tooShort) said = Text("أقل من دقيقة، ما تسجل إشي", "Under a minute, nothing saved");
+            else last = Text($"تسجل {start:d/M}: {start:HH:mm} لـ {now:HH:mm}", $"Saved {start:d/M}: {start:HH:mm} to {now:HH:mm}");
         }
-        else if (what == "shift") said = Text($"بلش اليوم {now:HH:mm}", $"Day started {now:HH:mm}");
-        else said = resting is null ? Text($"بلشت العطلة {now:HH:mm}", $"Rest started {now:HH:mm}") : Text($"خلصت العطلة {now:HH:mm}", $"Rest ended {now:HH:mm}");
 
         if (what == "shift") (working, resting) = (working is null ? now : null, null);
         else if (working is null) resting = resting is null ? now : null;

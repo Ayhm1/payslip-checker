@@ -36,7 +36,10 @@
                 {
                     <button type="button" @onclick="S.Undo">@S.T("تراجع", "Undo")</button>
                 }
-                <button type="button" aria-label="@S.T("سكّر الرسالة", "Close the message")" @onclick="() => S.Say(null)">✕</button>
+                @if (S.NeedsReading)
+                {
+                    <button type="button" aria-label="@S.T("سكّر الرسالة", "Close the message")" @onclick="() => S.Say(null)">✕</button>
+                }
             </div>
         }
         </div>

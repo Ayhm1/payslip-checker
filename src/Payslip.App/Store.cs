@@ -20,8 +20,27 @@ public class Store(IJSRuntime js)
         set
         {
             field = value;
+            NeedsReading = false;
             Changed?.Invoke();
+            if (value is not null) _ = Fade(++shown, value.Length);
         }
+    }
+
+    /// <summary>The message tells of a problem, so it stays until it is closed.</summary>
+    public bool NeedsReading { get; private set; }
+    int shown;
+
+    void Warn(string notice)
+    {
+        Notice = notice;
+        NeedsReading = true;
+    }
+
+    /// <summary>Takes the message away after the time it takes to read it. A newer one gets its own time.</summary>
+    async Task Fade(int message, int letters)
+    {
+        await Task.Delay(4000 + 70 * letters);
+        if (message == shown && !NeedsReading) Notice = null;
     }
 
     /// <summary>Everything a change can touch, as it was before the change. A restore or a wipe replaces State itself.</summary>
@@ -141,7 +160,7 @@ public class Store(IJSRuntime js)
         priced.Clear();
         await js.InvokeVoidAsync("app.store", Key, Export());
         await js.InvokeVoidAsync("app.showOnWidget", State.WorkingSince?.ToString("s"), State.RestingSince?.ToString("s"), State.English,
-            LastShift(DateTime.Now) is { } last ? T($"آخر وردية: {last.Start:d/M}، {last.Start:HH:mm} لـ {last.End:HH:mm}", $"Last shift: {last.Start:d/M}, {last.Start:HH:mm} to {last.End:HH:mm}") : "");
+            LastShift(DateTime.Now) is { } last ? T($"تسجل {last.Start:d/M}: {last.Start:HH:mm} لـ {last.End:HH:mm}", $"Saved {last.Start:d/M}: {last.Start:HH:mm} to {last.End:HH:mm}") : "");
         Changed?.Invoke();
     }
 
@@ -168,11 +187,11 @@ public class Store(IJSRuntime js)
         string times = T($"{DayName(start.DayOfWeek)} {start:d/M} من {start:HH:mm} لـ {now:HH:mm}", $"{DayName(start.DayOfWeek)} {start:d/M}, {start:HH:mm}–{now:HH:mm}");
         if (length < TimeSpan.FromMinutes(1))
         {
-            Notice = T("ما تسجل إشي، لأن العدّاد اشتغل أقل من دقيقة. من دقيقة وطالع بيتسجل لحاله.", "Nothing was saved: the clock ran for less than a minute. From one minute up it is saved by itself.");
+            Notice = T("أقل من دقيقة، فما تسجل إشي.", "Under a minute, so nothing was saved.");
         }
         else if (length > TimeSpan.FromHours(24))
         {
-            Notice = T($"العداد شغال من {start:d/M HH:mm}، أكتر من 24 ساعة. سجل الوردية بإيدك من التقويم.", $"The clock has run since {start:d/M HH:mm}, over 24 hours. Add the shift yourself in the calendar.");
+            Warn(T($"العداد شغال من {start:d/M HH:mm}، أكتر من 24 ساعة. سجل الوردية بإيدك من التقويم.", $"The clock has run since {start:d/M HH:mm}, over 24 hours. Add the shift yourself in the calendar."));
         }
         else
         {
@@ -181,19 +200,22 @@ public class Store(IJSRuntime js)
             try
             {
                 await Save();
-                Notice = T($"تسجلت: {times}، مع استراحة {pause} دقيقة. إذا مش زابط عدّلها من يومها بالتقويم.", $"Saved: {times}, with a {pause}-minute break. Wrong? Change it on its day in the calendar.");
-                if (length > TimeSpan.FromHours(14)) Notice += "\n" + T($"المدة {Clock((int)length.TotalMinutes)} ساعة. نسيت العدّاد شغال؟", $"That is {Clock((int)length.TotalMinutes)} hours. Was the clock left running?");
+                string saved = T($"تسجلت: {times}{(pause > 0 ? $"، استراحة {pause} دقيقة" : "")}.", $"Saved: {times}{(pause > 0 ? $", {pause}-minute break" : "")}.");
+                bool tooLong = length > TimeSpan.FromHours(14);
+                if (tooLong) saved += "\n" + T($"المدة {Clock((int)length.TotalMinutes)} ساعة. نسيت العدّاد شغال؟", $"That is {Clock((int)length.TotalMinutes)} hours. Was the clock left running?");
                 if (planned.Count > 0)
                 {
                     string old = string.Join(", ", planned.Select(e => T($"من {e.Start:HH:mm} لـ {e.End:HH:mm}", $"{e.Start:HH:mm}–{e.End:HH:mm}")));
-                    Notice += "\n" + T($"بدّلت الوردية اللي كانت مسجلة {old}.", $"It replaced the saved shift {old}.");
+                    saved += "\n" + T($"بدّلت الوردية اللي كانت مسجلة {old}.", $"It replaced the saved shift {old}.");
                 }
+                if (tooLong) Warn(saved);
+                else Notice = saved;
                 return;
             }
             catch (ArgumentException)
             {
                 State.Entries = was.Entries;
-                Notice = T($"في وردية مسجلة بنفس الوقت ({times})، فما سجلنا هاي.", $"Another shift is already saved at that time ({times}), so this one was not.");
+                Warn(T($"في وردية مسجلة بنفس الوقت ({times})، فما سجلنا هاي.", $"Another shift is already saved at that time ({times}), so this one was not."));
             }
         }
         await Save();
@@ -212,7 +234,7 @@ public class Store(IJSRuntime js)
         else if (State.WorkingSince is null)
         {
             State.RestingSince = Second(now);
-            Notice = T($"بلشت العطلة {now:HH:mm}.", $"Your rest started at {now:HH:mm}.");
+            // The clock on the screen already shows that it started.
             AllowUndo(was, "clock");
         }
         else Notice = T("خلص اليوم أول، وبعدها بلش العطلة.", "End your day first, then start the rest.");
@@ -229,7 +251,9 @@ public class Store(IJSRuntime js)
         // A shift added by hand meanwhile makes it shorter.
         rest = State.RealRests().FirstOrDefault(r => r.Saved == rest).Real;
         if (rest is null) return null;
-        return T($"تسجلت العطلة من {When(rest.From)} لـ {When(rest.To)}.", $"Rest saved: {When(rest.From)} to {When(rest.To)}.") + " " + RestLength(rest);
+        int minutes = (int)(rest.To - rest.From).TotalMinutes, missing = LaborRules.RestHours * 60 - minutes;
+        if (missing <= 0 && rest.To <= rest.From.AddDays(7)) return T($"تسجلت العطلة: {Clock(minutes)} ساعة.", $"Rest saved: {Clock(minutes)} hours.");
+        return T("تسجلت العطلة.", "Rest saved.") + " " + RestLength(rest);
     }
 
     public string RestLength(Rest rest)
@@ -285,16 +309,19 @@ public class Store(IJSRuntime js)
             if (taps.Length == 0) return false;
             if (first is not null) await first();
             var notices = new List<string>();
+            bool problem = false;
             foreach (string tap in taps)
             {
                 var time = DateTime.Parse(tap[(tap.IndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
                 await (tap.StartsWith("shift") ? ToggleShift(time) : ToggleRest(time));
                 await js.InvokeVoidAsync("app.widgetTapSaved");
                 if (Notice is not null) notices.Add(Notice);
+                problem |= NeedsReading;
             }
             // Undo takes back one tap, so it is not offered beside the messages of several.
             if (notices.Count > 1) Say(string.Join("\n", notices));
             else Notice = notices.FirstOrDefault();
+            if (problem) Warn(Notice!);
             return true;
         }
         finally

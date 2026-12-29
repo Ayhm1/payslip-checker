@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Two round buttons, like the one in the app, beside what is happening now. -->
+<!-- What is happening now, beside two round buttons like the one in the app. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical"
-    android:background="@drawable/card" android:paddingHorizontal="12dp" android:paddingVertical="8dp" android:layoutDirection="rtl">
+    android:background="@drawable/card" android:paddingHorizontal="10dp" android:paddingVertical="4dp" android:layoutDirection="rtl">
   <LinearLayout android:id="@+id/top" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
       android:orientation="vertical" android:gravity="center_vertical" android:paddingHorizontal="6dp">
-    <Chronometer android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1"
-        android:textAlignment="viewStart" android:textColor="@color/ink" android:textSize="28sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
-    <TextView android:id="@+id/money" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1"
+    <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
+        android:textAlignment="viewStart" android:textColor="@color/muted" android:textSize="13sp" android:text="كاشف الراتب" />
+    <Chronometer android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false"
         android:textAlignment="viewStart" android:textColor="@color/ink" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
-    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:maxLines="3" android:ellipsize="end" android:textAlignment="viewStart" android:textColor="@color/muted" android:textSize="14sp" android:text="كاشف الراتب" />
+    <TextView android:id="@+id/number" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false"
+        android:textAlignment="viewStart" android:textColor="@color/ink" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
+    <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+        android:textAlignment="viewStart" android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
   </LinearLayout>
   <TextView android:id="@+id/rest" android:layout_width="58dp" android:layout_height="58dp" android:layout_marginEnd="8dp"
-      android:gravity="center" android:background="@drawable/circle_rest" android:textColor="@color/rest" android:textSize="13sp" android:textStyle="bold" android:text="عطلة" />
-  <TextView android:id="@+id/shift" android:layout_width="72dp" android:layout_height="72dp"
-      android:gravity="center" android:background="@drawable/circle_full" android:textColor="@color/on_work" android:textSize="18sp" android:textStyle="bold" android:text="بلش" />
+      android:gravity="center" android:background="@drawable/circle_rest" android:textColor="@color/rest" android:textSize="12sp" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nعطلة" />
+  <TextView android:id="@+id/shift" android:layout_width="70dp" android:layout_height="70dp"
+      android:gravity="center" android:background="@drawable/circle_full" android:textColor="@color/on_work" android:textSize="15sp" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nشغل" />
 </LinearLayout>

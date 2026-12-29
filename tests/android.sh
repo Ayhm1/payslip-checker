@@ -4,7 +4,8 @@ set -e
 mkdir -p out/shots
 app=com.ayhm1.payslip
 shot() { adb exec-out screencap -p > "out/shots/$1.png"; }
-screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml; }
+# Empty while a new window is still opening.
+screen() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null || true; adb shell cat /sdcard/ui.xml || true; }
 # Waits for a text on the screen, then prints its middle point.
 find_text() {
   for _ in $(seq 20); do
@@ -22,13 +23,15 @@ tap() { adb shell input tap $(find_text "$1"); }
 # The same broadcast that the widget's buttons send.
 widget() { adb shell am broadcast -n $app/$app.Widget -a "$app.TAP_$1" > /dev/null; sleep 1; }
 open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
+# The connection can drop for a moment right after a start.
+root() { for _ in 1 2 3 4 5; do adb root && break; sleep 5; done; adb wait-for-device; }
 
 adb install -r out/apk/$app-Signed.apk
 adb logcat -c
 # The emulator's own launcher is slow and its warnings cover the app.
 adb shell settings put global hide_error_dialogs 1
 # Only the phone itself may send the widget's taps, so the test needs its rights.
-adb root; adb wait-for-device
+root
 open
 find_text 'English'; shot 1-welcome
 tap 'عربي'; find_text 'أجر الساعة'; shot 1-hourly-pay
@@ -48,20 +51,19 @@ for round in 1 2 3 4 5 6; do
   echo "Round $round works"
 done
 adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
-open; find_text '(?:آخر وردية|تراجع)'; shot 6-app-done
+open; find_text 'بلش اليوم'; shot 6-app-done
 adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
 open; find_text 'نهاية العطلة'; shot 8-app-rest
 # What was just saved must survive the app being killed at once.
 adb shell am force-stop $app; open; find_text 'نهاية العطلة'
 
 # A nine hour shift with the app closed and the phone restarted in between, using only the widget.
-adb root; adb wait-for-device; adb shell settings put global auto_time 0
+root; adb shell settings put global auto_time 0
 # Later than now, because the clock must not run backwards.
 adb shell date 010507002027.10; widget shift; adb shell input keyevent HOME; sleep 2; find_text 'الإضافي من 16:06'; shot 9-long-start
 adb shell am force-stop $app
 adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15
-# The connection can drop once more right after the restart.
-for _ in 1 2 3 4 5; do adb root && break; sleep 5; done; adb wait-for-device
+root
 adb shell settings put global auto_time 0; adb shell date 010516052027.40; sleep 2
 widget shift; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2
 # A restart goes back to the first page of the home screen, and the widget is on the second.
@@ -73,8 +75,8 @@ saved=$(adb shell cat /data/data/$app/files/state.json)
 echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
 
 # Back closes the open day before it leaves the app.
-# The message can cover the calendar. The comma tells the day from the last shift line, which names it too.
-tap 'سكّر الرسالة'; sleep 1
+# The message can cover the calendar until it fades. The comma tells the day from the last shift line, which names it too.
+sleep 12
 adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5,'; sleep 2; find_text 'اشتغلت'; shot 12-day
 adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
