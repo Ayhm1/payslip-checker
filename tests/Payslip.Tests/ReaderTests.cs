@@ -172,6 +172,28 @@ public class ReaderTests
     public void DoesNotTakeOtherColumnsForAShift(string line, string expected) => ReadsHoursSheetLines(line, expected);
 
     [Fact]
+    public void AYearCutAtTheEdgeIsTheSameAsOnTheOtherRows() =>
+        Assert.Equal([new(2026, 12, 6, 16, 5, 0), new(2026, 12, 7, 15, 50, 0)], TimesheetReader.Read(["06-12-202 16:05 01:10 9:05 9:05", "07-12-2026 15:50 01:00 9:10 9:10"], new(2027, 1, 1)).Select(s => s.Start));
+
+    [Theory]
+    [InlineData("03-11-2026 01620 00:26 8:06 8:06", "03 16:20-00:26", "")]
+    [InlineData("01-11-2026 0600 1514 914 9:14", "01 06:00-15:14", "")]
+    [InlineData("04-11-2026 16:52 8:46 8:46", "", "4")]
+    [InlineData("15-11-2026 16:04 7:26 7:26", "", "15")]
+    [InlineData("02-11-2026 7:42 742", "", "2")]
+    [InlineData("05-11-2026 1024 07:00 16:30 9:30 0:30 9:00", "05 07:00-16:30 b30", "")]
+    [InlineData("23-11-2026 16:04 0150 0:46 9:46", "23 16:04-01:50", "")]
+    [InlineData("11-11-2026 18:36 8:10", "", "11")]
+    [InlineData("06-11-2026 0:00 0:00", "", "")]
+    [InlineData("08-11-2026 00:00 08:36 8:36", "08 00:00-08:36", "")]
+    public void ReadsTimesThatLostTheirColon_AndTellsTheDaysItCannotRead(string line, string expected, string missed)
+    {
+        List<DateOnly> unread = [];
+        var shifts = TimesheetReader.Read(["20-11-2026 07:00 15:00 8:00", line], new(2026, 11, 1), unread).Where(s => s.Start.Day != 20);
+        Assert.Equal((expected, missed), (string.Join("|", shifts.Select(s => $"{s.Start:dd HH:mm}-{s.End:HH:mm}" + (s.BreakMinutes > 0 ? $" b{s.BreakMinutes}" : ""))), string.Join(",", unread.Select(d => d.Day))));
+    }
+
+    [Fact]
     public void AShiftCodeIsNotADay() =>
         Assert.Equal(8, Assert.Single(TimesheetReader.Read(["משמרת 1 07:00 15:00", "08/11/2026 07:00 15:00"], new(2026, 11, 1))).Start.Day);
 

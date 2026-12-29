@@ -147,6 +147,10 @@
                 <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <bdi dir="ltr">@s.Start.ToString("HH:mm")–@s.End.ToString("HH:mm")</bdi> <small>@S.T(s.BreakMinutes == 0 ? "بدون استراحة" : Arabic.Break(s.BreakMinutes), s.BreakMinutes == 0 ? "no break" : $"{s.BreakMinutes}-minute break")</small></li>
             }
         </ul>
+        @if (unread.Count > 0)
+        {
+            <p class="ask">@S.T("في أيام ما قدرنا نقراها، سجلها بإيدك:", "Some days could not be read. Enter them yourself:") <bdi>@string.Join(S.T("، ", ", "), unread.Select(d => $"{d:d/M}"))</bdi></p>
+        }
         <button type="button" class="main" @onclick="AddShifts">@S.T("ضيفهم عالتقويم", "Add them to the calendar")</button>
         <button type="button" class="plain" @onclick="() => foundShifts = []">@S.T("لا، مش زابط", "No, this is wrong")</button>
     </section>
@@ -262,6 +266,7 @@
     ElementReference file;
     DotNetObjectReference<PayslipView>? self;
     List<Shift> foundShifts = [];
+    List<DateOnly> unread = [];
     int? progress;
     bool needsPassword;
     string? password, message, sent;
@@ -333,7 +338,7 @@
 
         var payslip = PayslipReader.Read(read.Lines, S.State.RateOn(S.Month.ToDateTime(default)));
         // A month from another year is more likely the date of the form.
-        foundShifts = TimesheetReader.Read(read.Lines, payslip.Month is { } m && Math.Abs(m.DayNumber - S.Month.DayNumber) < 366 ? m : S.Month);
+        foundShifts = TimesheetReader.Read(read.Lines, payslip.Month is { } m && Math.Abs(m.DayNumber - S.Month.DayNumber) < 366 ? m : S.Month, unread = []);
         if (foundShifts.Count < 3) foundShifts = [];
         // One file can hold both. נטו on an hours sheet is hours, so there only a line of pay or a deduction tells of a payslip.
         if (foundShifts.Count == 0 || payslip.Hours.Count > 0 || payslip.IncomeTax is not null || payslip.NationalInsurance is not null || payslip.Health is not null) await UsePayslip(payslip);

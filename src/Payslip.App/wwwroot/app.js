@@ -151,9 +151,9 @@ async function readWords(language, image, progress) {
 async function readImage(image, progress) {
     eraseTableLines(image);
     const [hebrew, english] = await Promise.all([readWords('heb', image, () => { }), readWords('eng', image, progress)]);
-    const lines = hebrew.map(l => ({ ...middle(l), words: l.words.filter(w => /[\u05d0-\u05ea]/.test(w.text)) }));
+    const lines = hebrew.map(l => ({ ...middle(l), words: l.words.filter(w => /[\u05d0-\u05ea]/.test(w.text) && !/\d:\d\d/.test(w.text)) }));
     for (const line of english) {
-        const numbers = line.words.filter(w => !/[a-z]/i.test(w.text)).map(w => ({ ...w, text: w.text.replace(/[–—]/g, '-').replace(/^[^\d%-]+|[^\d%-]+$/g, '') })).filter(w => /^[\d.,:/%-]*\d[\d.,:/%-]*$/.test(w.text));
+        const numbers = line.words.flatMap(numbersIn).filter(w => /^[\d.,:/% -]*\d[\d.,:/% -]*$/.test(w.text));
         if (!numbers.length) continue;
         const { y, height } = middle(line);
         const same = lines.filter(l => Math.abs(l.y - y) < height / 2).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
@@ -162,6 +162,17 @@ async function readImage(image, progress) {
         else lines.push({ y, height, words: numbers });
     }
     return lines.sort((a, b) => a.y - b.y).map(l => l.words.sort((a, b) => b.bbox.x0 - a.bbox.x0).map(w => w.text).join(' '));
+}
+
+// Attendance sites put a small clock beside a time and +1 after an end on the next day. The reader takes the clock for a 0
+// or an o, the plus for a 4, or glues a neighbour on: ®02:37+41, 019:28, Oo1:38+1, 01:22+1017:40 and 519-12-2026.
+function numbersIn(word) {
+    const text = word.text.replace(/[–—]/g, '-').replace(/^\W*[Oo]+(?=\d\d:?\d\d)/, '').replace(/^\W*[Oo]+(?=\d:\d\d)/, '0');
+    if (/[a-z]/i.test(text)) return [];
+    const clean = text.replace(/^[^\d%-]+|[^\d%-]+$/g, '');
+    const glued = clean.match(/^(\d\d:?\d\d)[^\d:-]4?10?(\d\d:?\d\d)$/);
+    if (glued) return [{ ...word, text: `${glued[2]} ${glued[1]}` }];
+    return [{ ...word, text: clean.replace(/^0?(\d\d:\d\d)[^\d:-]{0,2}(?:4?1)?$/, '$1').replace(/^(\d{3,5})[+#¢]4?1$/, '$1').replace(/^\d(\d\d([-/])\d\d\2\d{3,4})$/, '$1') }];
 }
 
 const middleX = ({ bbox }) => (bbox.x0 + bbox.x1) / 2;

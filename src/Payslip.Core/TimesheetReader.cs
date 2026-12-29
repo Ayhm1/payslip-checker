@@ -9,19 +9,34 @@ public static partial class TimesheetReader
     const int Day = 24 * 60, LongestBreak = 90, Shortest = 2 * 60, Longest = 16 * 60;
 
     /// <param name="month">Used when the sheet leaves out the year, or prints only the day number.</param>
-    public static List<Shift> Read(IEnumerable<string> lines, DateOnly month)
+    /// <param name="unread">Gets the days whose row holds hours that did not make a shift.</param>
+    public static List<Shift> Read(IEnumerable<string> lines, DateOnly month, List<DateOnly>? unread = null)
     {
         var shifts = new List<Shift>();
         var all = lines.ToList();
         // On a sheet with full dates, a small number in front is a row or a shift code, not a day.
         bool fullDates = all.Any(l => SlashPattern().IsMatch(l) && TimePattern().Count(l) >= 2);
+        // Where hours of the day are written 08:18, a 8:18 is a total.
+        bool zeros = all.Any(l => FindDate(l, month, fullDates) is not null && TimePattern().Matches(l).Any(m => m.Value[0] == '0' && m.Value[1] is not (':' or '0')));
+        // A year that is cut off at the edge of a picture is the same as on the other rows.
+        month = all.Where(l => TimePattern().Count(l) >= 2).Select(l => SlashPattern().Match(l)).Where(m => m.Groups["y"].Success).Select(m => DateOf(m, month)).FirstOrDefault(d => d is not null) ?? month;
         foreach (string line in all)
         {
             if (AbsentPattern().IsMatch(line)) continue;
             var found = TimePattern().Matches(line);
             // Spaces keep every position, so the date can be compared with the times.
             string rest = TimePattern().Replace(line, m => new string(' ', m.Length));
-            if (found.Count < 2 || FindDate(rest, month, fullDates) is not var (date, at)) continue;
+            if (FindDate(rest, month, fullDates) is not var (date, at)) continue;
+            if (WithoutColons(line) is var (first, last))
+            {
+                Add(first, last, 0);
+                continue;
+            }
+            if (found.Count < 2)
+            {
+                if (found.Count == 1 && !HolidayPattern().IsMatch(line)) unread?.Add(date);
+                continue;
+            }
             var times = found.Select(m => (Number(m, "h") * 60 + Number(m, "m")) % Day).ToList();
             // The date stands next to the start time, so a date at the end means the line is written backwards.
             if (at > found[0].Index) times.Reverse();
@@ -35,7 +50,12 @@ public static partial class TimesheetReader
                 Add(times[2], times[3], 0);
                 continue;
             }
-            if (Pick(times, found.Count) is not var (start, end, pause)) continue;
+            bool totalOnly = zeros && times.Count == 2 && found.Any(m => m.Value[1] == ':');
+            if (totalOnly || Pick(times, found.Count) is not var (start, end, pause))
+            {
+                if (times.Any(t => t > 0)) unread?.Add(date);
+                continue;
+            }
             // 0:00 is an empty total. A shift that starts at midnight says 00:00.
             if (start == 0 && !line.Contains("00:")) continue;
             Add(start, end, pause);
@@ -46,6 +66,7 @@ public static partial class TimesheetReader
                 shifts.Add(new Shift(from, from.AddMinutes(Length(start, end)), pause));
             }
         }
+        unread?.RemoveAll(d => shifts.TrueForAll(s => (s.Start.Year, s.Start.Month) != (d.Year, d.Month)) || shifts.Exists(s => DateOnly.FromDateTime(s.Start) == d));
         return shifts.DistinctBy(s => s.Start).OrderBy(s => s.Start).ToList();
     }
 
@@ -55,6 +76,8 @@ public static partial class TimesheetReader
     /// </summary>
     static (int Start, int End, int Break)? Pick(List<int> times, int clocks)
     {
+        // One punch and then the same total twice: the other punch was not read.
+        if (times.Count > 2 && times[0] != 0 && times[1] == times[2]) return null;
         int length = Length(times[0], times[1]);
         // In, out, in, out: the time between is the break.
         int between = clocks < 4 ? Day : Length(times[1], times[2]), worked = clocks < 4 ? 0 : length + Length(times[2], times[3]);
@@ -75,6 +98,19 @@ public static partial class TimesheetReader
             if ((Start: times[1], End: times[0], Break: Length(times[1], times[0]) - total) is var turned && Fits(turned)) return turned;
         // A line with one punch and the hours of a normal day is not a shift.
         return length is >= Shortest and <= Longest ? (times[0], times[1], 0) : null;
+    }
+
+    /// <summary>In a picture 16:20 can be read as 1620. Trusted only when the total on the line is exactly the time between.</summary>
+    static (int Start, int End)? WithoutColons(string line)
+    {
+        var times = LoosePattern().Matches(SlashPattern().Replace(line, " ")).Select(m => (At: Number(m, "h") * 60 + Number(m, "m"), Lost: !m.Value.Contains(':'))).ToList();
+        for (int i = 0; i + 2 < times.Count; i++)
+        {
+            int length = Length(times[i].At, times[i + 1].At);
+            var totals = times.Skip(i + 2).Where(t => t.At == length).ToList();
+            if (length is >= Shortest and <= Longest && totals.Count > 0 && (times[i].Lost || times[i + 1].Lost || totals.TrueForAll(t => t.Lost))) return (times[i].At, times[i + 1].At);
+        }
+        return null;
     }
 
     static bool Fits((int Start, int End, int Break) p) => p.Break is >= 0 and <= LongestBreak && p.Break * 4 <= Length(p.Start, p.End);
@@ -107,6 +143,9 @@ public static partial class TimesheetReader
 
     [GeneratedRegex(@"(?<![\d:])(?:(?<h>[01]?\d|2[0-3]):(?<m>[0-5]\d)|(?<h>24):(?<m>00))(?!\d)")]
     private static partial Regex TimePattern();
+
+    [GeneratedRegex(@"(?<![\d:.,])(?:0(?=\d{4}(?!\d)))?(?<h>[01]?\d|2[0-3]):?(?<m>[0-5]\d)(?![\d:.,%])")]
+    private static partial Regex LoosePattern();
 
     [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2})[/-](?<m>0?[1-9]|1[0-2])(?:[/-](?<y>20\d\d|\d\d))?(?!\d)")]
     private static partial Regex SlashPattern();
