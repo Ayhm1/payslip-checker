@@ -8,6 +8,9 @@ public static class TaxRules
     public const int Year = 2026;
     public const decimal CreditPoint = 242;
 
+    /// <summary>The law keeps brackets and credit points unchanged until the end of 2027. Insurance and pension limits still move every January.</summary>
+    public static bool KnowsIncomeTax(int year) => year is Year or 2027;
+
     static readonly (decimal UpTo, decimal Rate)[] Brackets =
         [(7_010, .10m), (10_060, .14m), (19_000, .20m), (25_100, .31m), (46_690, .35m), (60_130, .47m), (decimal.MaxValue, .50m)];
 

@@ -17,7 +17,7 @@
         <main @key="tab">
             @if (S.DamagedData)
             {
-                <p class="error" role="alert">@S.T("ما قدرنا نقرأ البيانات المحفوظة. إذا معك نسخة احتياطية، رجّعها من الإعدادات.", "We could not read the saved data. If you have a backup, restore it in Settings.")</p>
+                <p class="error" role="alert">@S.T("ما قدرنا نقرأ البيانات المحفوظة. إذا معك نسخة احتياطية، رجّعها من «شروطي» تحت.", "We could not read the saved data. If you have a backup, restore it in My terms below.")</p>
             }
             @switch (tab)
             {
@@ -32,11 +32,15 @@
         {
             <div class="toast">
                 <p>@S.Notice</p>
-                @if (S.UndoFrom is not null)
+                @if (S.Unsaved)
+                {
+                    <button type="button" @onclick="BackOnScreen">@S.T("جرّب كمان مرة", "Try again")</button>
+                }
+                else if (S.UndoFrom is not null)
                 {
                     <button type="button" @onclick="S.Undo">@S.T("تراجع", "Undo")</button>
                 }
-                @if (S.NeedsReading)
+                @if (S.NeedsReading && !S.Unsaved)
                 {
                     <button type="button" aria-label="@S.T("سكّر الرسالة", "Close the message")" @onclick="() => S.Say(null)">✕</button>
                 }
@@ -45,7 +49,7 @@
         </div>
         }
         <button type="button" id="install" hidden aria-label="@S.T("نزّل التطبيق", "Install the app")">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّلني", "Install")</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg><span>@S.T("نزّله", "Install")</span>
         </button>
         @if (!S.IsNew)
         {
@@ -71,7 +75,8 @@
     async Task Open(int next)
     {
         if (next == tab) return;
-        S.Say(null);
+        // After a restore or a wipe, people look at the month before they know that it was wrong.
+        if (S.UndoFrom != "all") S.Say(null);
         tab = next;
         await JS.InvokeVoidAsync("scrollTo", 0, 0);
     }
@@ -87,8 +92,8 @@
         if (address.Contains("?do="))
         {
             await JS.InvokeVoidAsync("app.forgetQuery");
-            if (address.EndsWith("?do=shift")) await S.ToggleShift(DateTime.Now);
-            else if (address.EndsWith("?do=rest")) await S.ToggleRest(DateTime.Now);
+            if (address.EndsWith("?do=shift")) await S.ToggleShift(S.Time);
+            else if (address.EndsWith("?do=rest")) await S.ToggleRest(S.Time);
             await JS.InvokeVoidAsync("app.vibrate");
         }
         await S.ReadWidget();
@@ -98,12 +103,24 @@
         await JS.InvokeVoidAsync("app.ready", self);
     }
 
+    bool? english;
+
+    /// <summary>The page itself starts in Arabic. Left so, browsers offer to translate an English screen.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loaded || english == S.State.English) return;
+        english = S.State.English;
+        await JS.InvokeVoidAsync("document.documentElement.setAttribute", "lang", S.T("ar", "en"));
+        await JS.InvokeVoidAsync("document.documentElement.setAttribute", "dir", S.T("rtl", "ltr"));
+    }
+
     DotNetObjectReference<Home>? self;
 
     /// <summary>The app came back to the screen, so the widget may have been used meanwhile.</summary>
     [JSInvokable]
     public async Task BackOnScreen()
     {
+        if (S.Unsaved) await S.Save();
         await S.ReadWidget(month is null ? null : month.Close);
     }
 

@@ -1,30 +1,64 @@
+@using System.Text.Json
 @inject Store S
 @inject IJSRuntime JS
 @implements IDisposable
 
 @{
     var slip = S.State.SlipFor(S.Month);
-    var month = S.ResultFor(S.Month).Where(Store.Worked).ToList();
+    var month = S.ResultFor(S.Month).Where(S.Worked).ToList();
     bool filled = slip.Hours.Values.Any(h => h > 0);
     decimal agreed = S.State.RateOn(S.Month.ToDateTime(default)), paidRate = slip.Rate > 0 ? slip.Rate : agreed;
     var lines = PayslipComparer.Compare(month, agreed, slip.Hours, paidRate);
     decimal owed = lines.Sum(l => l.OwedMoney), paid = lines.Sum(l => l.PaidMoney), missing = Math.Round(owed - paid, 2);
     // Payslips round every line, so a few shekels are not a mistake.
     bool matches = Math.Abs(missing) < 5;
-    // Half a payslip is not a short payslip. With the gross typed, an empty line means those hours were not paid.
-    bool ready = filled && month.Count > 0 && (slip.Gross > 0 || lines.All(l => l.OwedHours == 0 || l.PaidHours > 0));
+    // More hours than a month has: 8:30 loses its colon in a number field and becomes 830.
+    bool tooMany = slip.Hours.Values.Sum() > 31 * 24;
+    bool ready = filled && month.Count > 0 && agreed > 0 && !tooMany;
+    var notTyped = ready ? PayslipComparer.NotTyped(lines, paidRate, slip.Gross) : [];
+    // The gross holds everything that was paid, so the hours cannot be worth more.
+    bool overGross = slip.Gross > 0 && paid > slip.Gross + 5;
+    bool running = month.Count > 0 && DateOnly.FromDateTime(S.Time) is var today && (S.Month.Year, S.Month.Month) == (today.Year, today.Month);
+    string blanks = string.Join(S.T("، \u200E", ", "), notTyped.Select(p => $"{p}%"));
+    // Some payslips pay every hour at 100% and add 25% or 50% on a line of its own. Typed as they are, those hours count twice.
+    decimal extra = slip.Hours[125] + slip.Hours[150];
+    bool twice = month.Count > 0 && extra > 0 && slip.Hours[100] - (lines.FirstOrDefault(l => l.Percent == 100)?.OwedHours ?? 0) > extra / 2;
+    RenderFragment extras = @<p class="@(twice ? "ask" : "note")">@S.T("القسيمة كاتبة 25% أو 50% بسطر لحال؟ سجلهم على 125% أو 150%، ونقّص نفس الساعات من الـ100%.", "Does the payslip have 25% or 50% on a line of its own? Enter them at 125% or 150%, and take the same hours off the 100%.")
+        @if (twice)
+        {
+            <button type="button" class="plain" @onclick="() => Set(x => slip.Hours[100] = x, Math.Max(0, slip.Hours[100] - extra))">@S.T($"آه، نقّص {extra:0.##}", $"Yes, take off {extra:0.##}")</button>
+        }
+        </p>;
+    RenderFragment ask = missing < 5
+        ? @<p>@S.T($"ما كتبت ساعات \u200E{blanks}. كمّلها من القسيمة عشان نقارن.", $"Hours at {blanks} are blank. Fill them in from the payslip to compare.")</p>
+        : @<p>@S.T($"ما كتبت ساعات \u200E{blanks}. موجودة بالقسيمة؟ كمّلها. مش موجودة؟ شكله ناقص", $"Hours at {blanks} are blank. On the payslip? Fill them in. Not there? You may be short by") <bdi dir="ltr">@Store.Money(missing)</bdi>.</p>;
 }
 
 <div class="hero card">
     <MonthPicker Month="S.Month" Moved="StateHasChanged" />
-    @if (!filled && month.Count > 0 && slip.Gross > 0)
+    @if (month.Count > 0 && agreed <= 0 && (filled || slip.Gross > 0))
     {
-        <p>@S.T("حسب وردياتك", "By your shifts") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، وبالقسيمة", ", payslip") <bdi dir="ltr">@Store.Money(slip.Gross)</bdi>.</p>
-        <p class="note">@S.T("المواصلات والإجازات بتفرق بينهم. عبّي الساعات عشان نعرف إذا ناقصك.", "Travel and days off can explain a gap. Fill in the hours to see if you are short.")</p>
+        <p>@S.T("حط أجر ساعتك بـ«شروطي» أول، عشان نقارن.", "Enter your hourly pay in My terms first, to compare.")</p>
     }
-    else if (filled && month.Count > 0 && !ready)
+    else if (!filled && month.Count > 0 && slip.Gross > 0)
     {
-        <p>@S.T("كمّل الساعات والمجموع قبل الخصم، وبنقلك إذا ناقصك إشي.", "Fill in the rest of the hours and the sum before deductions, and we will tell you if anything is missing.")</p>
+        <p>@S.T("حسب وردياتك", "Your shifts come to") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، وبالقسيمة", ", the payslip to") <bdi dir="ltr">@Store.Money(slip.Gross)</bdi>.</p>
+        @if (owed - slip.Gross >= 5)
+        {
+            <p><b>@S.T("القسيمة أقل بـ", "The payslip is lower by") <bdi dir="ltr">@Store.Money(owed - slip.Gross)</bdi>.</b> @S.T("عبّي الساعات عشان نعرف وين الناقص.", "Fill in the hours to see where the gap is.")</p>
+        }
+        else
+        {
+            <p class="note">@S.T("ممكن فيها مواصلات أو إجازات، فلسا مش أكيد إنها كاملة. عبّي الساعات عشان نعرف.", "It may include travel or days off, so you could still be short. Fill in the hours to see.")</p>
+        }
+    }
+    else if (tooMany && month.Count > 0)
+    {
+        <p>@S.T("الساعات اللي كتبتها أكتر من ساعات الشهر كله. 8:30 بتنكتب 8.5.", "These are more hours than a month has. Write 8:30 as 8.5.")</p>
+    }
+    else if (notTyped.Count > 0)
+    {
+        @ask
     }
     else if (!filled || month.Count == 0)
     {
@@ -32,19 +66,58 @@
     }
     else
     {
-        <p class="verdict @(matches ? "good" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by"))</p>
-        @if (!matches)
+        @if (overGross && missing < 5)
         {
-            <p class="total @(missing > 0 ? "short" : "")"><bdi dir="ltr">@Store.Money(Math.Abs(missing))</bdi></p>
+            <p class="verdict">@S.T("الأرقام مش زابطة", "The numbers do not add up")</p>
         }
-        <p>@S.T("إلك", "Owed") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، وبالقسيمة", ", payslip") <bdi dir="ltr">@Store.Money(paid)</bdi></p>
+        else
+        {
+            <p class="verdict @(matches ? "good" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by"))</p>
+            @if (!matches)
+            {
+                <p class="total @(missing > 0 ? "short" : "")"><bdi dir="ltr">@Store.Money(Math.Abs(missing))</bdi></p>
+            }
+        }
+        @if (twice)
+        {
+            @extras
+        }
+        <p>@S.T("إلك", "Owed") <bdi dir="ltr">@Store.Money(owed)</bdi>@S.T("، والقسيمة حسبت", ", payslip hours") <bdi dir="ltr">@Store.Money(paid)</bdi></p>
         @if (paidRate != agreed)
         {
             <p>@S.T("أجر الساعة بالقسيمة", "Hourly pay on the payslip:") <bdi dir="ltr">@Store.Money(paidRate)</bdi> @S.T("بدل", "instead of") <bdi dir="ltr">@Store.Money(agreed)</bdi></p>
         }
+        @if (overGross)
+        {
+            <p>@S.T("هالساعات بتطلع أكتر من المجموع قبل الخصم", "These hours come to more than the total before deductions,") <bdi dir="ltr">@Store.Money(slip.Gross)</bdi>. @S.T("راجع الساعات وأجر الساعة بالقسيمة.", "Check the hours and the hourly pay on the payslip.")</p>
+        }
+        else if (slip.Rate == 0)
+        {
+            <p class="note">@S.T("ما كتبت أجر الساعة بالقسيمة، فحسبنا على", "You left the payslip's hourly pay blank, so we used") <bdi dir="ltr">@Store.Money(agreed)</bdi>.</p>
+        }
+        @if (matches && !overGross && lines.Any(l => Math.Abs(l.OwedHours - l.PaidHours) > .05m))
+        {
+            <p>@S.T("المجموع زابط، بس الساعات موزعة غير. شوف الجدول.", "The total matches, but the hours are split differently. See the table.")</p>
+        }
+        @if (missing >= 5 && slip.Gross - paid >= 5)
+        {
+            <p>@S.T("بالقسيمة كمان", "The payslip has another") <bdi dir="ltr">@Store.Money(slip.Gross - paid)</bdi> @S.T("مش من هالساعات: مواصلات، إجازة، أو ساعات ما كتبتها.", "that is not from these hours: travel, days off, or hours you did not type in.")</p>
+        }
+        @if (missing >= 5 && month.Any(s => s.Shift.End > S.Month.AddDays(1 - S.Month.Day).AddMonths(1).ToDateTime(default)))
+        {
+            <p>@S.T("آخر وردية خلصت بالشهر اللي بعده. ممكن جزء منها بالقسيمة الجاية.", "Your last shift ended in the next month. Part of it may be on the next payslip.")</p>
+        }
+        @if (missing <= -5 && !overGross && !running)
+        {
+            <p class="note">@S.T("ممكن في وردية ما سجلتها، أو إجازة محسوبة مع الساعات.", "Maybe a shift is not saved here, or a day off is counted in the hours.")</p>
+        }
+    }
+    @if (running && (filled || slip.Gross > 0))
+    {
+        <p><b>@S.T("هالشهر لسا ما خلص، وحسبنا بس اللي اشتغلته. متأكد إنها قسيمة هالشهر؟", "This month is not over, and only finished shifts are counted. Is this the right month?")</b></p>
     }
     <label class="upload @(progress is null ? "" : "busy")">
-        @(progress is null ? S.T("صوّر أو ارفع: قسيمة، ورقة ساعات", "Photo or PDF: payslip, hours sheet") : progress == 0 ? S.T("بحضّر القارئ...", "Getting ready...") : S.T($"بقرأ... {progress}%", $"Reading... {progress}%"))
+        @(progress is null ? S.T("صوّر أو ارفع القسيمة أو ورقة الساعات", "Photo or PDF: payslip, hours sheet") : progress == 0 ? S.T("بجهّز...", "Getting ready...") : S.T($"بقرأ... \u200E{progress}%", $"Reading... {progress}%"))
         <input type="file" accept="image/*,application/pdf" disabled="@(progress is not null)" @ref="file" @onchange="ReadFile" />
     </label>
     @if (needsPassword)
@@ -57,10 +130,13 @@
     }
 </div>
 
+@* Always there, because screen readers only announce changes inside a box they already know. *@
+<div role="status">
 @if (message is not null)
 {
-    <p role="status">@message</p>
+    <p>@message</p>
 }
+</div>
 @if (foundShifts.Count > 0)
 {
     <section class="found card">
@@ -68,7 +144,7 @@
         <ul>
             @foreach (var s in foundShifts)
             {
-                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <bdi dir="ltr">@s.Start.ToString("HH:mm")–@s.End.ToString("HH:mm")</bdi> <small>@S.T($"استراحة {s.BreakMinutes} دقيقة", $"{s.BreakMinutes} min break")</small></li>
+                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <bdi dir="ltr">@s.Start.ToString("HH:mm")–@s.End.ToString("HH:mm")</bdi> <small>@S.T(s.BreakMinutes == 0 ? "بدون استراحة" : Arabic.Break(s.BreakMinutes), s.BreakMinutes == 0 ? "no break" : $"{s.BreakMinutes}-minute break")</small></li>
             }
         </ul>
         <button type="button" class="main" @onclick="AddShifts">@S.T("ضيفهم عالتقويم", "Add them to the calendar")</button>
@@ -80,8 +156,9 @@
 <h2>@S.T("الساعات", "Hours")</h2>
 <label class="wage">@S.T("أجر الساعة بالقسيمة", "Hourly pay on the payslip") <span>₪</span>
     <NumberBox Value="slip.Rate" ValueChanged="v => Set(x => slip.Rate = x, v)" placeholder="@agreed.ToString("0.##")" /></label>
+<p class="note">@S.T("ساعات القسيمة: 8:30 بتنكتب 8.5", "Payslip hours: write 8:30 as 8.5")</p>
 <table>
-    <thead><tr><th>@S.T("النسبة", "Rate")</th><th>@S.T("وردياتك", "Shifts")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
+    <thead><tr><th>@S.T("النسبة", "Rate")</th><th>@S.T("وردياتك", "Your shifts")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
     <tbody>
         @foreach (int p in AppState.Percents)
         {
@@ -92,7 +169,7 @@
                 <td>@((line?.OwedHours ?? 0).ToString("0.0#"))</td>
                 <td>
                     <NumberBox aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" Value="slip.Hours[p]" ValueChanged="v => Set(x => slip.Hours[p] = x, v)" />
-                    @if (month.Count > 0 && (ready || slip.Hours[p] > 0) && Math.Abs(gap) > .05m)
+                    @if (month.Count > 0 && (ready && !notTyped.Contains(p) || slip.Hours[p] > 0) && Math.Abs(gap) > .05m)
                     {
                         <small class="@(gap > 0 ? "error" : "")">@(gap > 0 ? S.T($"ناقص {gap:0.##}", $"{gap:0.##} short") : S.T($"زيادة {-gap:0.##}", $"{-gap:0.##} extra"))</small>
                     }
@@ -101,15 +178,23 @@
         }
     </tbody>
 </table>
+@extras
 @if (ready)
 {
-    <p class="verdict @(matches ? "" : missing > 0 ? "error" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by")) <bdi dir="ltr">@(matches ? "" : Store.Money(Math.Abs(missing)))</bdi></p>
+    @if (notTyped.Count > 0)
+    {
+        @ask
+    }
+    else if (!overGross || missing >= 5)
+    {
+        <p class="verdict @(matches ? "" : missing > 0 ? "error" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by")) <bdi dir="ltr">@(matches ? "" : Store.Money(Math.Abs(missing)))</bdi></p>
+    }
     @if (!matches && missing > 0)
     {
         string letter = PayslipComparer.Letter(S.Month, lines, agreed, paidRate);
         <details class="letter">
             <summary>@S.T("رسالة جاهزة للمحاسبة، بالعبري", "A ready message to payroll, in Hebrew")</summary>
-            <p>@S.T($"بتقول إنه شكله ناقصك {missing:N2} ₪، وبأي ساعات، وبتطلب منهم يفحصوا. تأكد من ساعاتك قبل ما تبعتها.", $"It says that ₪{missing:N2} seems to be missing and in which hours, and asks them to check. Check your hours before you send it.")</p>
+            <p>@S.T($"مكتوب فيها إنه شكله ناقصك \u2066{Store.Money(missing)}\u2069 وبأي ساعات، وبتطلب منهم يفحصوا. تأكد من ساعاتك قبل ما تبعتها.", $"It says that ₪{missing:N2} seems to be missing and in which hours, and asks them to check. Check your hours before you send it.")</p>
             <blockquote lang="he" dir="rtl">@letter</blockquote>
             <button type="button" class="main" @onclick="() => Send(letter)">@S.T("ابعتها", "Send it")</button>
             <p role="status">@sent</p>
@@ -133,35 +218,39 @@
     <table class="taken">
         <thead><tr><th>@S.T("الخصم", "Deduction")</th><th>@S.T("المتوقع", "Expected")</th><th>@S.T("بالقسيمة", "Payslip")</th></tr></thead>
         <tbody>
-            @Row(S.T("ضريبة الدخل", "Income tax"), "מס הכנסה", S.T($"بتكبر كل ما زاد راتبك. إلك خصم عليها {S.State.CreditPoints * TaxRules.CreditPoint:N0} ₪ من نقاطك الضريبية.", $"Grows with your pay. Your credit points take ₪{S.State.CreditPoints * TaxRules.CreditPoint:N0} off it."), expected.IncomeTax, slip.IncomeTax, v => slip.IncomeTax = v)
-            @Row(S.T("تأمين وطني", "National insurance"), "ביטוח לאומי", S.T("للبطالة وإصابات العمل والتقاعد.", "For unemployment, work injuries and old age."), expected.NationalInsurance, slip.NationalInsurance, v => slip.NationalInsurance = v)
+            @Row(S.T("ضريبة الدخل", "Income tax"), "מס הכנסה", S.T($"بتكبر كل ما زاد راتبك. نقاط الضريبة بتنزّل منها {S.State.CreditPoints * TaxRules.CreditPoint:N0} ₪.", $"Grows with your pay. Your credit points take ₪{S.State.CreditPoints * TaxRules.CreditPoint:N0} off it."), expected.IncomeTax, slip.IncomeTax, v => slip.IncomeTax = v)
+            @Row(S.T("تأمين وطني", "National insurance"), "ביטוח לאומי", S.T("للبطالة وإصابات العمل ومخصصات الشيخوخة.", "For unemployment, work injuries and retirement."), expected.NationalInsurance, slip.NationalInsurance, v => slip.NationalInsurance = v)
             @Row(S.T("تأمين صحي", "Health insurance"), "מס בריאות", S.T("لصندوق المرضى.", "For your health fund."), expected.Health, slip.Health, v => slip.Health = v)
-            @Row(S.T("تقاعد", "Pension"), "פנסיה", S.T("هاي مصاريك، بتتجمع باسمك. عادة 6%.", "This is your money, saved in your name. Usually 6%."), null, slip.Pension, v => slip.Pension = v)
+            @Row(S.T("تقاعد", "Pension"), "פנסיה", S.T("هاي مصاريك، بتتجمع باسمك. عادة \u200E6%.", "This is your money, saved in your name. Usually 6%."), null, slip.Pension, v => slip.Pension = v)
         </tbody>
     </table>
-    @if (slip.IncomeTax - expected.IncomeTax > Math.Max(20, expected.IncomeTax * .1m))
+    @if (S.OtherTaxYear(S.Month.Year) is { } otherYear)
     {
-        <p><b>@S.T("ليش الضريبة أعلى؟", "Why is the tax higher?")</b> @S.T("الأسباب المعروفة: عندك شغل تاني وما عملت تنسيق ضريبي (תיאום מס)، أو ما عبّيت نموذج 101 فما انحسبت نقاطك، أو شهر سابق كان راتبه أعلى والضريبة بتتعدل على كل السنة. اسأل المحاسبة أي واحد منهم.", "Common reasons: a second job without tax coordination (תיאום מס), a missing form 101 so your credit points were not used, or higher pay earlier in the year, since tax is corrected over the whole year. Ask payroll which one it is.")</p>
+        <p class="note">@otherYear</p>
+    }
+    @if (TaxRules.KnowsIncomeTax(S.Month.Year) && slip.IncomeTax - expected.IncomeTax > Math.Max(20, expected.IncomeTax * .1m))
+    {
+        <p><b>@S.T("ليش الضريبة أعلى؟", "Why is the tax higher?")</b> @S.T("غالباً واحد من هدول: عندك شغل تاني بدون تنسيق ضريبي (תיאום מס)، أو ما عبّيت نموذج 101 فما انحسبت نقاطك، أو راتبك كان أعلى بشهر قبل، لأنه الضريبة على كل السنة. اسأل المحاسبة.", "Common reasons: a second job without tax coordination (תיאום מס), a missing form 101 so your credit points were not used, or higher pay earlier in the year, since tax is corrected over the whole year. Ask payroll which one it is.")</p>
     }
     string[] blank = [.. new[] { slip.IncomeTax == 0 && expected.IncomeTax > 20 ? S.T("الضريبة", "income tax") : "", slip.NationalInsurance == 0 ? S.T("التأمين الوطني", "national insurance") : "", slip.Health == 0 ? S.T("التأمين الصحي", "health insurance") : "", slip.Pension == 0 ? S.T("التقاعد", "pension") : "" }.Where(b => b != "")];
     @if (other > 1 && blank.Length > 0)
     {
-        <p>@S.T($"باقي {other:N2} ₪ مش معروف لوين راحوا. عبّي من القسيمة: {string.Join("، ", blank)}.", $"₪{other:N2} still unaccounted for. Fill in from the payslip: {string.Join(", ", blank)}.")</p>
+        <p>@S.T($"باقي {other:N2} ₪ مش معروف لوين راحوا. عبّي من القسيمة: {string.Join("، ", blank)}.", $"₪{other:N2} is still unaccounted for. Fill in from the payslip: {string.Join(", ", blank)}.")</p>
     }
     else if (other > 1)
     {
-        <p><b>@S.T($"في كمان {other:N2} ₪ مخصومة لإشي تاني.", $"Another ₪{other:N2} was taken for something else.")</b> @S.T("ممكن وجبات، سلفة، نقابة أو تأمين. دور عليها بالقسيمة، واسأل عنها إذا مش مفهومة.", "It could be meals, an advance, a union or insurance. Find it on the payslip and ask if it isn't clear.")</p>
+        <p><b>@S.T($"في كمان {other:N2} ₪ مخصومة على إشي تاني.", $"Another ₪{other:N2} was taken for something else.")</b> @S.T("ممكن وجبات، سلفة، نقابة أو تأمين. دور عليها بالقسيمة، واسأل عنها إذا مش مفهومة.", "It could be meals, an advance, a union or insurance. Find it on the payslip and ask if it isn't clear.")</p>
     }
     else if (other < -1)
     {
-        <p>@S.T($"الأرقام مش راكبة: الخصومات أكتر من الفرق بـ {-other:N2} ₪. تأكد من اللي انقرأ.", $"The numbers don't add up: deductions exceed the difference by ₪{-other:N2}. Check what was read.")</p>
+        <p>@S.T($"الأرقام مش زابطة: الخصومات أكتر بـ {-other:N2} ₪ من الفرق بين ברוטו و נטו. راجعها مع القسيمة.", $"The numbers do not add up: the deductions are ₪{-other:N2} more than the gap between ברוטו and נטו. Check them against the payslip.")</p>
     }
 }
 
 <details>
     <summary>@S.T("تفاصيل زيادة", "More details")</summary>
-    <label>@S.T("نقاط الخصم من الضريبة (נקודות זיכוי). رجال 2.25، نساء 2.75، وفي زيادة للأولاد.", "Credit points (נקודות זיכוי). Men 2.25, women 2.75, more with children.")
-        <NumberBox Value="S.State.CreditPoints" ValueChanged="v => Set(x => S.State.CreditPoints = x, v)" step="0.25" />
+    <label>@S.T("نقاط الضريبة (נקודות זיכוי). رجال 2.25، نساء 2.75، ومع أولاد أكتر.", "Tax credit points (נקודות זיכוי). Men 2.25, women 2.75, more with children.")
+        <NumberBox Value="S.State.CreditPoints" Max="50" ValueChanged="v => Set(x => S.State.CreditPoints = x, v)" step="0.25" />
     </label>
 </details>
 </section>
@@ -177,6 +266,9 @@
     bool needsPassword;
     string? password, message, sent;
 
+    // Undo and a tap on the widget change the numbers from outside this page.
+    protected override void OnInitialized() => S.Changed += StateHasChanged;
+
     async Task Send(string letter) => sent = await JS.InvokeAsync<string>("app.share", letter) switch
     {
         "copied" => S.T("انتسخت. الزقها وين ما بدك.", "Copied. Paste it where you like."),
@@ -186,6 +278,8 @@
 
     Task Set(Action<decimal> change, decimal value)
     {
+        // Undo goes back to before the last change only.
+        S.Say(null);
         change(value);
         return S.Save();
     }
@@ -201,7 +295,7 @@
                     // Small gaps are normal: benefits and yearly corrections change the taxable sum.
                     decimal gap = actual - should;
                     bool far = Math.Abs(gap) > Math.Max(20, should * .1m);
-                    <small class="@(far && gap > 0 ? "error" : "")">@(!far ? S.T("منطقي", "Fits") : gap > 0 ? S.T($"أعلى بـ {gap:N0}", $"{gap:N0} more") : S.T($"أقل بـ {-gap:N0}", $"{-gap:N0} less"))</small>
+                    <small class="@(far && gap > 0 ? "error" : "")">@(!far ? S.T("منطقي", "Looks right") : gap > 0 ? S.T($"أعلى بـ {gap:N0}", $"{gap:N0} higher") : S.T($"أقل بـ {-gap:N0}", $"{-gap:N0} lower"))</small>
                 }
             </td>
         </tr>;
@@ -227,20 +321,22 @@
         needsPassword = read.Problem == "password";
         if (needsPassword)
         {
-            if (triedPassword) message = S.T("كلمة السر مش زابطة.", "That password is not right.");
+            if (triedPassword) message = S.T("كلمة السر غلط. جرّب كمان مرة.", "That password is not right. Try again.");
             return;
         }
         if (read.Lines is null)
         {
-            if (read.Problem == "offline") message = S.T("القارئ بده إنترنت. شبّك وجرّب كمان مرة.", "The reader needs internet. Connect and try again.");
-            else if (read.Problem != "empty") message = S.T("ما قدرنا نفتح هالملف. جرب صورة أو PDF تاني.", "We could not open this file. Try another photo or PDF.");
+            if (read.Problem == "offline") message = S.T("قراءة الملف بدها إنترنت. شبّك وجرّب كمان مرة.", "The reader needs internet. Connect and try again.");
+            else if (read.Problem != "empty") message = S.T("ما قدرنا نفتح هالملف. جرّب صورة تانية أو PDF.", "We could not open this file. Try another photo or PDF.");
             return;
         }
 
-        foundShifts = TimesheetReader.Read(read.Lines, S.Month);
-        if (foundShifts.Count >= 3) return;
-        foundShifts = [];
-        await UsePayslip(PayslipReader.Read(read.Lines, S.State.RateOn(S.Month.ToDateTime(default))));
+        var payslip = PayslipReader.Read(read.Lines, S.State.RateOn(S.Month.ToDateTime(default)));
+        // A month from another year is more likely the date of the form.
+        foundShifts = TimesheetReader.Read(read.Lines, payslip.Month is { } m && Math.Abs(m.DayNumber - S.Month.DayNumber) < 366 ? m : S.Month);
+        if (foundShifts.Count < 3) foundShifts = [];
+        // One file can hold both. נטו on an hours sheet is hours, so there only a line of pay or a deduction tells of a payslip.
+        if (foundShifts.Count == 0 || payslip.Hours.Count > 0 || payslip.IncomeTax is not null || payslip.NationalInsurance is not null || payslip.Health is not null) await UsePayslip(payslip);
     }
 
     async Task UsePayslip(PayslipReading r)
@@ -248,11 +344,14 @@
         decimal?[] sums = [r.Gross, r.Net, r.IncomeTax, r.NationalInsurance, r.Health, r.Pension];
         if (r.Hours.Count == 0 && sums.All(a => a is null))
         {
-            message = S.T("ما لقينا أرقام واضحة. صوّر الورقة من فوق، بضو منيح، وبدون طوي. أو عبّي الأرقام بإيدك.", "No clear numbers found. Take the photo from above, in good light, with the page flat. Or type the numbers in.");
+            message = S.T("ما لقينا أرقام واضحة. صوّر الورقة من فوق، بضو منيح، وهي مفرودة. أو عبّي الأرقام بإيدك.", "No clear numbers found. Take the photo from above, in good light, with the page flat. Or type the numbers in.");
             return;
         }
         if (r.Month is { } m) S.Month = m;
+        // A slip that was already filled in can be brought back.
+        var was = S.Now() with { State = JsonSerializer.Deserialize<AppState>(S.Export())! };
         var slip = S.State.SlipFor(S.Month);
+        bool replaces = slip.Gross > 0 || slip.Hours.Values.Any(h => h > 0);
         // What was not found stays as it was.
         if (r.Hours.Count > 0) slip.Hours = AppState.Percents.ToDictionary(p => p, p => r.Hours.GetValueOrDefault(p));
         if (r.Rate is { } rate) slip.Rate = rate;
@@ -264,7 +363,10 @@
         slip.Pension = r.Pension ?? slip.Pension;
         int blank = sums.Count(a => a is null) + (r.Hours.Count == 0 ? 1 : 0);
         message = S.T($"قرأنا قسيمة {S.MonthName(S.Month)}. تأكد من الأرقام تحت قبل ما تعتمد عليها.", $"Read the payslip of {S.MonthName(S.Month)}. Check the numbers below before you rely on them.")
-            + (blank > 0 ? S.T($" في {blank} ما لقيناهم. عبّيهم بإيدك.", $" {blank} not found. Type them in.") : "");
+            + (r.Month is null ? S.T(" الشهر مش واضح بالورقة، فتأكد منه.", " The month was not found on it, so check that too.") : "")
+            + (blank > 0 ? S.T(" في أرقام ما لقيناها، عبّيها بإيدك.",$" Not found: {blank}. Type in what is missing.") : "");
+        if (replaces) S.Say(S.T($"تغيّرت أرقام قسيمة {S.MonthName(S.Month)}.", $"The payslip numbers of {S.MonthName(S.Month)} were replaced."), was, "slip");
+        else S.Say(null);
         await S.Save();
     }
 
@@ -273,21 +375,26 @@
         var taken = S.State.Entries.Select(e => e.Date).ToHashSet();
         var fresh = foundShifts.Where(s => !taken.Contains(DateOnly.FromDateTime(s.Start))).ToList();
         int skipped = foundShifts.Count - fresh.Count;
-        var before = S.State.Entries.ToList();
+        var was = S.Now();
         S.State.Entries.AddRange(fresh.Select(s => new Entry { Date = DateOnly.FromDateTime(s.Start), Start = TimeOnly.FromDateTime(s.Start), End = TimeOnly.FromDateTime(s.End), BreakMinutes = s.BreakMinutes }));
         try
         {
             await S.Save();
             S.Month = DateOnly.FromDateTime(foundShifts[0].Start);
-            message = S.T($"عدد الورديات اللي انضافت: {fresh.Count}.", $"Shifts added: {fresh.Count}.") + (skipped > 0 ? S.T($" أيام مسجلة من قبل وما غيرناها: {skipped}.", $" Days already saved, left as they were: {skipped}.") : "");
+            message = null;
+            S.Say(S.T(fresh.Count == 0 ? "ما انضاف إشي." : $"انضافت {Arabic.Shifts(fresh.Count)}.",$"Shifts added: {fresh.Count}.") + (skipped > 0 ? S.T($" أيام مسجلة من قبل، ما غيرناها: {skipped}.", $" Days already saved, left as they were: {skipped}.") : ""), was, "days");
             foundShifts = [];
         }
         catch (ArgumentException)
         {
-            S.State.Entries = before;
-            message = S.T("في ورديات بتتداخل مع بعض، فما ضفنا إشي. سجلهم بإيدك من التقويم.", "Some shifts overlap, so nothing was added. Enter them in the calendar.");
+            S.State.Entries = was.Entries;
+            message = S.T("في ورديات بنفس الوقت، فما ضفنا إشي. سجلهم بإيدك من التقويم.", "Some shifts overlap, so nothing was added. Enter them in the calendar.");
         }
     }
 
-    public void Dispose() => self?.Dispose();
+    public void Dispose()
+    {
+        S.Changed -= StateHasChanged;
+        self?.Dispose();
+    }
 }

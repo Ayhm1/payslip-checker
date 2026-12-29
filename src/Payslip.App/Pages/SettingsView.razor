@@ -6,6 +6,8 @@
     var st = S.State;
     var restEve = (DayOfWeek)(((int)st.RestDay + 6) % 7);
     int savedEndDay = ((int)st.RestStart.ToTimeSpan().TotalMinutes + st.RestMinutes) / 1440;
+    var last = st.OldRates.MaxBy(r => r.Before);
+    var raiseBefore = st.OldRates.Where(r => r != last).MaxBy(r => r.Before);
     // Any week works for showing when the rest ends.
     var restEnd = new DateTime(2026, 11, 1 + (int)restEve).Add(st.RestStart.ToTimeSpan()).AddMinutes(st.RestMinutes);
 }
@@ -21,33 +23,35 @@
     }
 </div>
 <section class="card">
-@if (st.OldRates.MaxBy(r => r.Before) is { } last)
+@if (st.AgreedRate > 0 && last is not null)
 {
-    <label>@S.T($"أجر {Store.Money(st.AgreedRate)} من شهر", $"{Store.Money(st.AgreedRate)} counts from")
+    <label>@S.T($"أجر \u2066{Store.Money(st.AgreedRate)}\u2069 بلش من شهر", $"{Store.Money(st.AgreedRate)} counts from")
         <InputDate Type="InputDateType.Month" TValue="DateOnly" Value="last.Before" ValueChanged="d => MoveRaise(last, d)" ValueExpression="() => last.Before" /></label>
 }
 @if (st.AgreedRate > 200)
 {
-    <p class="error">@S.T("هاد أجر ساعة، مش شهر. تأكد من الرقم.", "This is pay per hour, not per month. Check the number.")</p>
+    <p class="error">@S.T("هون أجر ساعة، مش شهر. تأكد من الرقم.", "This is pay per hour, not per month. Check the number.")</p>
 }
 else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
 {
-    <p class="error">@S.T($"هاد أقل من الحد الأدنى للأجور: {LaborRules.MinimumWage} ₪ بالساعة من نيسان 2026. تحت عمر 18 الحد أقل.", $"This is below the minimum wage: ₪{LaborRules.MinimumWage} an hour since April 2026. Under 18 it is lower.")</p>
+    <p class="error">@S.T($"هاد أقل من الحد الأدنى للأجور: {LaborRules.MinimumWage} ₪ بالساعة من نيسان 2026. إذا عمرك تحت 18، الحد أقل.", $"This is below the minimum wage: ₪{LaborRules.MinimumWage} an hour since April 2026. Under 18 it is lower.")</p>
 }
 @foreach (var old in st.OldRates.OrderBy(r => r.Before))
 {
     <p>@S.T($"قبل {S.MonthName(old.Before)} كان أجرك", $"Before {S.MonthName(old.Before)} your pay was") <bdi dir="ltr">@Store.Money(old.Rate)</bdi></p>
 }
-@if (st.OldRates.Count > 0)
+@if (last is not null)
 {
-    <button type="button" class="pill" @onclick="() => Set(st.OldRates.Clear)">@S.T("كان غلط، صلّح كل الشهور", "It was a mistake, fix every month")</button>
+    <button type="button" class="pill" @onclick="() => ChangeTerm(() => st.OldRates.Remove(last))">@(raiseBefore is null
+        ? S.T("مش زيادة، كان غلط. صلّح كل الشهور", "Not a raise, I typed it wrong. Fix every month")
+        : S.T($"مش زيادة، كان غلط. صلّح من {S.MonthName(raiseBefore.Before)}", $"Not a raise, I typed it wrong. Fix from {S.MonthName(raiseBefore.Before)}"))</button>
 }
 
 <fieldset>
     <legend>@S.T("أيام الشغل بالأسبوع", "Working days a week")</legend>
     <div class="choices">
-        <button type="button" aria-pressed="@Pressed(!st.SixDayWeek)" @onclick="() => Set(() => st.SixDayWeek = false)">5</button>
-        <button type="button" aria-pressed="@Pressed(st.SixDayWeek)" @onclick="() => Set(() => st.SixDayWeek = true)">6</button>
+        <button type="button" aria-pressed="@Pressed(!st.SixDayWeek)" @onclick="() => ChangeTerm(() => st.SixDayWeek = false)">5</button>
+        <button type="button" aria-pressed="@Pressed(st.SixDayWeek)" @onclick="() => ChangeTerm(() => st.SixDayWeek = true)">6</button>
     </div>
 </fieldset>
 <fieldset>
@@ -55,14 +59,14 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     <div class="choices">
         @foreach (var d in new[] { DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday })
         {
-            <button type="button" aria-pressed="@Pressed(st.RestDay == d)" @onclick="() => Set(() => st.RestDay = d)">@S.DayName(d)</button>
+            <button type="button" aria-pressed="@Pressed(st.RestDay == d)" @onclick="() => ChangeTerm(() => st.RestDay = d)">@S.DayName(d)</button>
         }
     </div>
 </fieldset>
 <details>
-    <summary>@S.T($"وقت العطلة: {S.DayName(restEve)} {st.RestStart:HH:mm} لـ {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}", $"Rest time: {S.DayName(restEve)} {st.RestStart:HH:mm} to {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}")</summary>
+    <summary>@S.T($"وقت العطلة: {S.DayName(restEve)} {st.RestStart:HH:mm} لحد {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}", $"Rest time: {S.DayName(restEve)} {st.RestStart:HH:mm} to {S.DayName(restEnd.DayOfWeek)} {restEnd:HH:mm}")</summary>
 <label>@S.T($"العطلة بتبلش {S.DayName(restEve)} الساعة", $"Rest starts on {S.DayName(restEve)} at")
-    <InputDate Type="InputDateType.Time" @bind-Value="st.RestStart" @bind-Value:after="S.Save" />
+    <InputDate Type="InputDateType.Time" @bind-Value:get="st.RestStart" @bind-Value:set="t => ChangeTerm(() => st.RestStart = t)" />
 </label>
 <fieldset>
     <legend>@S.T("وبتخلص", "And ends on")</legend>
@@ -75,36 +79,40 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     <input type="time" aria-label="@S.T("ساعة نهاية العطلة", "Time the rest ends")" value="@(endDay is null ? restEnd.ToString("HH:mm") : "")" @onchange="e => { if (TimeOnly.TryParse(e.Value?.ToString(), out var time)) return EndRest(endDay ?? savedEndDay, time); return Task.CompletedTask; }" />
     @if (endDay is not null)
     {
-        <p>@S.T("حط الساعة عشان ينحفظ اليوم الجديد.", "Set the hour to save the new day.")</p>
+        <p>@S.T("حط الساعة عشان ينحفظ اليوم الجديد.", "Set the time to save the new day.")</p>
     }
 </fieldset>
-<p>@S.T("هاي مش الساعة اللي لازم ترجع فيها. هاي الساعات اللي إذا اشتغلت فيها بتاخد زيادة 50%. متى رجعت عن جد بيتسجل من العدّاد أو من التقويم.", "This is not when you have to be back. It is the time in which work is paid 50% more. When you really went back is saved by the clock or in the calendar.")</p>
+<p>@S.T("إذا اشتغلت بهالوقت، بتاخد زيادة \u200E50%. هاد مش موعد رجعتك عالشغل: الرجعة بتتسجل من العدّاد أو من التقويم.", "This is not when you have to be back. These are the hours in which work pays 50% more. When you really went back is saved with the clock or in the calendar.")</p>
 @if (st.RestMinutes != LaborRules.RestHours * 60)
 {
     <p class="ask">@(st.RestMinutes < LaborRules.RestHours * 60
-        ? S.T($"هيك العطلة {Store.Clock(st.RestMinutes)} ساعة. القانون 36، إلا إذا عند شغلك تصريح. وقت أقصر يعني زيادة 50% أقل، بكل الشهور حتى القديمة.", $"That makes {Store.Clock(st.RestMinutes)} hours. The law gives 36, unless your workplace has a permit. Shorter means less time at +50%, in every month, past ones too.")
-        : S.T($"هيك العطلة {Store.Clock(st.RestMinutes)} ساعة، أكتر من الـ36 اللي بالقانون. خليها بس إذا مكتوبة بعقدك، لأنها بتزيد الحساب بكل الشهور.", $"That makes {Store.Clock(st.RestMinutes)} hours, more than the 36 in the law. Keep it only if your contract says so: it raises the pay in every month."))
-        <button type="button" class="plain" @onclick="() => Set(() => st.RestEnd = null)">@S.T("رجّعها 36", "Back to 36")</button></p>
+        ? S.T($"هيك العطلة {Arabic.Hours(st.RestMinutes)}، والقانون 36 إلا إذا عند شغلك تصريح. ساعات أقل بتاخد زيادة \u200E50%، بكل الشهور، حتى القديمة.", $"That makes {Store.Clock(st.RestMinutes)} hours. The law gives 36, unless your workplace has a permit. Shorter means less time at +50%, in every month, past ones too.")
+        : S.T($"هيك العطلة {Arabic.Hours(st.RestMinutes)}، أكتر من 36 اللي بالقانون. خليها بس إذا مكتوبة بعقدك، لأنها بتزيد الحساب بكل الشهور.", $"That makes {Store.Clock(st.RestMinutes)} hours, more than the 36 in the law. Keep it only if your contract says so: it raises the pay in every month."))
+        <button type="button" class="plain" @onclick="() => ChangeTerm(() => st.RestEnd = null)">@S.T("رجّعها 36", "Back to 36")</button></p>
 }
 </details>
 @if (!st.SixDayWeek)
 {
     <label>@S.T("يوم دوامه أقصر بساعة", "A day that is one hour shorter")
-        <InputSelect @bind-Value="st.ShortDay" @bind-Value:after="S.Save">
+        <InputSelect @bind-Value:get="st.ShortDay" @bind-Value:set="d => ChangeTerm(() => st.ShortDay = d)">
             <option value="">@S.T("ما في، أو ما بعرف", "None, or I don't know")</option>
             @foreach (var d in Enum.GetValues<DayOfWeek>())
             {
                 <option value="@d">@S.DayName(d)</option>
             }
         </InputSelect>
+        <small>@S.T("بهاليوم الإضافي ببلش أبكر بساعة.", "Overtime starts an hour earlier on that day.")</small>
     </label>
 }
-
+<label>@S.T("نقاط الضريبة (נקודות זיכוי)", "Tax credit points (נקודות זיכוי)")
+    <NumberBox Value="st.CreditPoints" Max="50" ValueChanged="v => Set(() => st.CreditPoints = v)" step="0.25" />
+    <small>@S.T("رجال 2.25، نساء 2.75، ومع أولاد أكتر. بتنزّل الضريبة، ما بتغيّر الأجر.", "Men 2.25, women 2.75, more with children. They lower the tax, not the pay.")</small>
+</label>
 </section>
 <section class="card">
     <h2>@S.T("اختصارات", "Shortcuts")</h2>
     <dl>
-        <dt>@S.T("امسك الدائرة الكبيرة", "Hold the big circle")</dt><dd>@S.T("بتبلش العطلة، أو بتخلص", "Starts or ends your rest")</dd>
+        <dt>@S.T("امسك الدائرة الكبيرة", "Hold the big circle")</dt><dd>@S.T("بتبلش عطلة أو بتخلّصها", "Starts or ends your rest")</dd>
         <dt>@S.T("امسك يوم فاضي", "Hold an empty day")</dt><dd>@S.T("بيتسجل بساعات آخر وردية", "Saves it with your last hours")</dd>
         <dt>@S.T("امسك يوم واسحب", "Hold a day and drag")</dt><dd>@S.T("نفس الساعات لكل يوم بتمر عليه", "Same hours on every day you pass")</dd>
         <dt>@S.T("امسك يوم مسجل", "Hold a saved day")</dt><dd>@S.T("بينمسح، وبتقدر تتراجع", "Deletes it, and you can undo")</dd>
@@ -113,11 +121,21 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
 </section>
 <section class="card">
 <h2>@S.T("التطبيق", "The app")</h2>
+<p role="status">@message</p>
+@if (native)
+{
+    <fieldset>
+        <legend>@S.T("المصاري عالويدجت", "The money on the widget")</legend>
+        <div class="choices">
+            <button type="button" aria-pressed="@Pressed(!st.HideWidgetMoney)" @onclick="() => Set(() => st.HideWidgetMoney = false)">@S.T("مبيّنة", "Shown")</button>
+            <button type="button" aria-pressed="@Pressed(st.HideWidgetMoney)" @onclick="() => Set(() => st.HideWidgetMoney = true)">@S.T("مخبّاية", "Hidden")</button>
+        </div>
+    </fieldset>
+}
 <div class="rows">
     @if (native)
     {
-        <button type="button" @onclick="AddWidget">@S.T("حط كبسة «بلش اليوم» عالشاشة الرئيسية", "Put \"Start my day\" on the home screen")</button>
-        <button type="button" @onclick="() => Set(() => st.HideWidgetMoney = !st.HideWidgetMoney)">@(st.HideWidgetMoney ? S.T("بيّن المصاري عالويدجت", "Show the money on the widget") : S.T("خبّي المصاري من الويدجت", "Hide the money on the widget"))</button>
+        <button type="button" @onclick="AddWidget">@S.T("حط الويدجت عالشاشة الرئيسية", "Put the widget on the home screen")</button>
     }
     else
     {
@@ -126,14 +144,10 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     <button type="button" @onclick="() => Set(() => st.English = !st.English)">@(st.English ? "عربي" : "English")</button>
     <button type="button" @onclick="Backup">@S.T("احفظ نسخة احتياطية", "Save a backup file")</button>
     <label class="file">@S.T("رجّع نسخة احتياطية", "Restore a backup file")<InputFile OnChange="RestoreFile" accept=".json" /></label>
-    <button type="button" class="error" @onclick="Clear">@(confirmClear ? S.T("متأكد؟ اضغط كمان مرة، وبنمسح كل شي", "Sure? Press again to delete everything") : S.T("امسح كل البيانات", "Delete all data"))</button>
+    <button type="button" class="error" @onclick="Clear">@(confirmClear ? S.T("متأكد؟ اكبس كمان مرة وبينمسح كل شي", "Sure? Tap again to delete everything") : S.T("امسح كل البيانات", "Delete all data"))</button>
 </div>
-@if (message is not null)
-{
-    <p role="status">@message</p>
-}
 </section>
-<p class="note">@(native ? S.T("كل اللي بتدخله محفوظ على هالتلفون بس، والتطبيق ما معه إذن إنترنت. إذا حذفته بينمسح كل شي، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone, and the app has no internet permission. Uninstalling deletes it, so keep a backup.") : S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات المتصفح بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing the browser's data deletes it, so keep a backup."))</p>
+<p class="note">@(native ? S.T("كل اللي بتدخله محفوظ على هالتلفون بس، والتطبيق ما بيقدر يفوت عالإنترنت. إذا حذفته بينمسح كل شي، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone, and the app has no internet permission. Uninstalling deletes it, so keep a backup.") : S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات المتصفح بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing the browser's data deletes it, so keep a backup."))</p>
 
 @code {
     bool confirmClear, native;
@@ -145,26 +159,31 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     async Task AddWidget()
     {
         if (!await JS.InvokeAsync<bool>("app.addWidget"))
-            message = S.T("اضغط مطوّل على مكان فاضي بالشاشة الرئيسية، اختار «الأدوات» (Widgets)، وبعدها «كاشف الراتب».", "Press and hold an empty spot on the home screen, choose Widgets, then كاشف الراتب.");
+            message = S.T("امسك مكان فاضي بالشاشة الرئيسية، اختار «الأدوات» (Widgets)، وبعدها «كاشف الراتب».", "Press and hold an empty spot on the home screen, choose Widgets, then كاشف الراتب.");
     }
 
     [Parameter] public EventCallback GoToCalendar { get; set; }
 
-    /// <summary>A raise counts from this month on, so past payslips keep the pay they had.</summary>
-    Task ChangeRate(decimal rate) => Set(() =>
+    Task ChangeRate(decimal rate) => Set(() => S.State.ChangeRate(rate, DateOnly.FromDateTime(S.Time)));
+
+    /// <summary>These terms count in every month, so a change that moves the pay of past months says so, with a way back.</summary>
+    Task ChangeTerm(Action change) => Set(() =>
     {
-        var month = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
-        if (S.State.AgreedRate > 0 && S.State.Entries.Any(e => e.Date < month) && S.State.OldRates.All(r => r.Before < month))
-            S.State.OldRates.Add(new(month, S.State.AgreedRate));
-        S.State.AgreedRate = rate;
+        // The snapshot shares the state itself, and here the state is what changes.
+        var was = S.Now() with { State = JsonSerializer.Deserialize<AppState>(S.Export())! };
+        decimal paid = PastPay();
+        change();
+        if (PastPay() != paid) S.Say(S.T("تغيّر الحساب بالشهور القديمة كمان.", "The pay of past months changed too."), was, "terms");
     });
+
+    decimal PastPay() => S.State.Calculate(S.State.Entries).Where(p => p.Shift.Start < new DateTime(S.Time.Year, S.Time.Month, 1)).Sum(S.Pay);
 
     /// <summary>A raise stays after the one before it, or that older pay would be lost.</summary>
     Task MoveRaise(OldRate last, DateOnly month) => Set(() =>
     {
         if (S.State.OldRates.Any(r => r != last && r.Before >= month))
         {
-            S.Say(S.T("في زيادة قبلها بنفس الوقت أو بعده. اختار شهر بعدها.", "An earlier raise is saved for that month or later. Choose a later month."));
+            S.Say(S.T("في زيادة أقدم مسجلة بهالشهر أو بعده. اختار شهر أبعد.", "An earlier raise is saved for that month or later. Choose a later month."));
             return;
         }
         S.State.OldRates.Remove(last);
@@ -176,7 +195,7 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     /// <summary>A day that was picked but has no hour yet, so it is not saved.</summary>
     int? endDay;
 
-    Task EndRest(int daysAfterEve, TimeOnly time) => Set(() =>
+    Task EndRest(int daysAfterEve, TimeOnly time) => ChangeTerm(() =>
     {
         endDay = null;
         S.State.RestEnd = daysAfterEve * 1440 + (int)time.ToTimeSpan().TotalMinutes;
@@ -187,6 +206,8 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
 
     Task Set(Action change)
     {
+        // Undo goes back to before the last change only.
+        S.Say(null);
         change();
         message = null;
         confirmClear = false;
@@ -199,13 +220,14 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
         {
             "installed" => S.T("التطبيق منزّل عندك.", "The app is installed."),
             "dismissed" => null,
-            _ => S.T("من قائمة Chrome (⋮) اختار \"إضافة إلى الشاشة الرئيسية\".", "In Chrome's menu (⋮), choose \"Add to Home screen\"."),
+            "iphone" => S.T("بـSafari: اكبس زر المشاركة (المربع مع السهم)، وبعدها «إضافة إلى الشاشة الرئيسية».", "In Safari, tap Share (the square with the arrow), then \"Add to Home Screen\"."),
+            _ => S.T("افتح قائمة المتصفح (⋮) واختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».", "Open the browser's menu (⋮) and choose \"Add to Home screen\" or \"Install app\"."),
         };
     }
 
     async Task Backup()
     {
-        await JS.InvokeVoidAsync("app.download", $"payslip-{DateTime.Today:yyyy-MM-dd}.json", S.Export());
+        await JS.InvokeVoidAsync("app.download", $"payslip-{S.Time:yyyy-MM-dd}.json", S.Export());
         message = native ? null : S.T("النسخة نزلت بالتنزيلات.", "The backup is in your downloads.");
     }
 

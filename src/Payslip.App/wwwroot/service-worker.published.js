@@ -9,11 +9,16 @@ self.addEventListener('fetch', event => event.respondWith(onFetch(event)));
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
-// The payslip reader is 13 MB, so it is downloaded only when someone uses it.
+// The payslip reader is 12 MB, so it is downloaded only when someone uses it, and kept from then on.
 const offlineAssetsExclude = [ /^service-worker\.js$/, /^lib\// ];
+
+const readerCacheName = 'reader';
 
 const baseUrl = new URL('./', self.location);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
+// Kept under its hash, so an update of the app does not download the same files again.
+const readerFiles = new Map(self.assetsManifest.assets.filter(asset => asset.url.startsWith('lib/'))
+    .map(asset => [new URL(asset.url, baseUrl).href, new URL(`${asset.url}?${asset.hash}`, baseUrl).href]));
 
 async function onInstall(event) {
     console.info('Service worker: Install');
@@ -30,27 +35,43 @@ async function onInstall(event) {
 
 async function onActivate(event) {
     console.info('Service worker: Activate');
+    // Also for the page that is open on the first visit, so a reader used now works offline later.
+    await self.clients.claim();
+}
 
-    // Delete unused caches
-    const cacheKeys = await caches.keys();
-    await Promise.all(cacheKeys
-        .filter(key => key.startsWith(cacheNamePrefix) && key !== cacheName)
-        .map(key => caches.delete(key)));
+// The old version stays until the app is opened again, because a page of it may still be loading its files.
+async function deleteOldVersions() {
+    if (self.registration.installing || self.registration.waiting) return;
+    for (const key of await caches.keys())
+        if (key.startsWith(cacheNamePrefix) && key !== cacheName) await caches.delete(key);
+    const reader = await caches.open(readerCacheName), wanted = [...readerFiles.values()];
+    for (const file of await reader.keys())
+        if (!wanted.includes(file.url)) await reader.delete(file);
 }
 
 async function onFetch(event) {
-    let cachedResponse = null;
-    if (event.request.method === 'GET') {
-        // For all navigation requests, try to serve index.html from cache,
-        // unless that request is for an offline resource.
-        // If you need some URLs to be server-rendered, edit the following check to exclude those URLs
-        const shouldServeIndexHtml = event.request.mode === 'navigate'
-            && !manifestUrlList.some(url => url === event.request.url);
+    if (event.request.method !== 'GET') return fetch(event.request);
+    const readerFile = readerFiles.get(event.request.url);
+    if (readerFile) return fetchReader(event, readerFile);
 
-        const request = shouldServeIndexHtml ? 'index.html' : event.request;
-        const cache = await caches.open(cacheName);
-        cachedResponse = await cache.match(request);
-    }
+    // For all navigation requests, try to serve index.html from cache,
+    // unless that request is for an offline resource.
+    // If you need some URLs to be server-rendered, edit the following check to exclude those URLs
+    const shouldServeIndexHtml = event.request.mode === 'navigate'
+        && !manifestUrlList.some(url => url === event.request.url);
+    if (shouldServeIndexHtml) event.waitUntil(deleteOldVersions());
 
-    return cachedResponse || fetch(event.request);
+    const request = shouldServeIndexHtml ? 'index.html' : event.request;
+    const cache = await caches.open(cacheName);
+    return await cache.match(request) || await caches.match(request) || fetch(event.request);
+}
+
+async function fetchReader(event, key) {
+    const cache = await caches.open(readerCacheName);
+    const saved = await cache.match(key);
+    if (saved) return saved;
+    const response = await fetch(event.request, { cache: 'no-cache' });
+    // A full phone only means that it is downloaded again next time.
+    if (response.ok) event.waitUntil(cache.put(key, response.clone()).catch(() => { }));
+    return response;
 }

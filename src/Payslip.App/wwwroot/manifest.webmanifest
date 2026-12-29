@@ -28,8 +28,8 @@
   },
   "shortcuts": [
     {
-      "name": "بلش / خلص اليوم",
-      "short_name": "اليوم",
+      "name": "بلش / خلّص شغل",
+      "short_name": "شغل",
       "url": "./?do=shift",
       "icons": [
         {
@@ -40,8 +40,8 @@
       ]
     },
     {
-      "name": "بداية / نهاية العطلة",
-      "short_name": "العطلة",
+      "name": "بلش / خلّص عطلة",
+      "short_name": "عطلة",
       "url": "./?do=rest",
       "icons": [
         {

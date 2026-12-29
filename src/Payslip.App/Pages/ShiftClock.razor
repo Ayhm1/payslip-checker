@@ -4,10 +4,10 @@
 
 @* One big button: a tap starts or ends the day, holding it starts or ends the rest. app.js notices the hold. *@
 @{
-    var now = DateTime.Now;
+    var now = S.Time;
     var since = S.State.WorkingSince ?? S.State.RestingSince;
     bool working = S.State.WorkingSince is not null;
-    string action = working ? S.T("خلص اليوم", "End my day") : S.T("بلش اليوم", "Start my day");
+    string action = working ? S.T("خلّص شغل", "End my day") : S.T("بلش شغل","Start my day");
 }
 <div class="clock">
     <button type="button" class="dial @(working ? "working" : since is null ? "" : "resting")" aria-label="@action" aria-describedby="dial-now" @onclick="Shift">
@@ -21,7 +21,7 @@
         @if (since is { } start)
         {
             <bdi dir="ltr" class="time" id="dial-now">@Elapsed(now - start)</bdi>
-            @if (working && live is not null)
+            @if (working && live is not null && S.Pay(live) > 0)
             {
                 <bdi dir="ltr" class="earned">@Store.Money(S.Pay(live))</bdi>
             }
@@ -34,14 +34,36 @@
     </button>
     @if (working)
     {
-        bool early = overtime > now;
-        @if (early)
+        var length = now - since!.Value;
+        var part = live?.Parts[^1];
+        int taken = live?.Shift.BreakMinutes ?? 0;
+        @if (part?.Percent > 100)
         {
-            <p>@S.T("الإضافي ببلش الساعة", "Overtime starts at") <b><bdi dir="ltr">@overtime!.Value.ToString("HH:mm")</bdi></b>@(pause > 0 ? S.T($"، مع استراحة {pause} دقيقة", $", with a {pause}-minute break") : "")</p>
+            <p>@S.T("هلأ ساعتك بتنحسب", "Now at") <b><bdi dir="ltr">@part.Percent%</bdi></b>: @S.PartReason(part)</p>
         }
-        @if (live?.Parts[^1] is { Percent: > 100 } part && !(early && part.Overtime != Overtime.None))
+        @if (length > TimeSpan.FromHours(24))
         {
-            <p>@S.T("هلأ ساعتك على", "Now at") <b><bdi dir="ltr">@part.Percent%</bdi></b>: @S.PartReason(part)</p>
+            <p>@S.T("مرّ أكتر من 24 ساعة، فالوردية ما رح تتسجل لحالها. سجلها من التقويم، وبعدها اكبس «إلغاء».", "A shift over 24 hours cannot be saved from here. Add it in the calendar, then tap Cancel.")</p>
+        }
+        else if (live is null && length >= TimeSpan.FromMinutes(1))
+        {
+            <p>@S.T("في وردية تانية مسجلة بنفس الوقت، فهاي ما رح تتسجل. عدّل المسجلة من التقويم.", "There is already a shift at this time, so this one will not be saved. Change the saved one in the calendar.")</p>
+        }
+        else if (length > AppState.LongShift)
+        {
+            <p>@S.T("نسيت العدّاد شغال؟ اكبس «خلّص شغل»، وبعدها عدّل وقت النهاية من التقويم.", "Forgot the clock? End the day, then change the end in the calendar.")</p>
+        }
+        else
+        {
+            @* The line stays through the minute it tells of, until the percent takes its place. *@
+            @if (part?.Overtime is null or Overtime.None && overtime?.AddMinutes(1) > now)
+            {
+                <p>@S.T("الإضافي ببلش الساعة", "Overtime starts at") <b><bdi dir="ltr">@overtime.Value.ToString("HH:mm")</bdi></b>@(pause > 0 && taken == 0 ? S.T($"، مع {Arabic.Break(pause)}", $", with a {pause}-minute break") : "")</p>
+            }
+            @if (taken > 0)
+            {
+                <p>@S.T($"انخصمت {Arabic.Break(taken)}. بتقدر تغيرها بعدين.", $"Minus a {taken}-minute break. You can change it later.")</p>
+            }
         }
     }
     else if (since is { } rest)
@@ -56,13 +78,13 @@
     @if (since is { } begun)
     {
         <div class="fix">
-            <label>@S.T("بلشت الساعة", "Started at") <input type="time" value="@begun.ToString("HH:mm")" @onchange="Move" /></label>
+            <label>@(begun.Date == now.Date ? S.T("بلشت الساعة", "Started at") : S.T($"بلشت {S.DayName(begun.DayOfWeek)} {begun:d/M}", $"Started {S.DayName(begun.DayOfWeek)} {begun:d/M}")) <input type="time" @key="refused" value="@begun.ToString("HH:mm")" @onchange="Move" /></label>
             <button type="button" class="plain" @onclick="S.CancelClock">@S.T("إلغاء", "Cancel")</button>
         </div>
     }
     @if (!working)
     {
-        <button type="button" class="pill" @onclick="ToggleRest">@(since is null ? S.T("بداية العطلة", "Start my rest") : S.T("نهاية العطلة", "End my rest"))</button>
+        <button type="button" class="pill" @onclick="ToggleRest">@(since is null ? S.T("بلش عطلة", "Start my rest") : S.T("خلّص عطلة","End my rest"))</button>
     }
 </div>
 
@@ -71,8 +93,10 @@
     ShiftPay? live;
     DateTime? overtime;
     int pause;
-    int pricedMinute = -1;
+    long pricedMinute;
     long tapped = -1000;
+    /// <summary>A new key draws the field again, so an hour that was not taken does not stay in it.</summary>
+    int refused;
 
     protected override void OnInitialized()
     {
@@ -84,13 +108,13 @@
     void FindOvertime()
     {
         overtime = S.State.WorkingSince is { } start ? S.State.OvertimeFrom(start) : null;
-        pause = S.State.UsualBreak(TimeSpan.FromHours(6));
+        pause = S.State.UsualBreak(overtime?.AddMinutes(1) - S.State.WorkingSince ?? default);
     }
 
     void Refresh()
     {
         FindOvertime();
-        live = S.LivePay(DateTime.Now);
+        live = S.LivePay(S.Time);
         StateHasChanged();
     }
 
@@ -100,10 +124,10 @@
         {
             if (S.State.WorkingSince is null && S.State.RestingSince is null) continue;
             // The money changes once a minute, the clock every second.
-            if (DateTime.Now.Minute != pricedMinute)
+            if (S.Time.Ticks / TimeSpan.TicksPerMinute is var minute && minute != pricedMinute)
             {
-                pricedMinute = DateTime.Now.Minute;
-                live = S.LivePay(DateTime.Now);
+                pricedMinute = minute;
+                live = S.LivePay(S.Time);
             }
             StateHasChanged();
         } while (await timer.WaitForNextTickAsync());
@@ -112,16 +136,16 @@
     async Task Shift()
     {
         if (TooSoon()) return;
-        var day = S.State.WorkingSince ?? DateTime.Now;
-        await S.ToggleShift(DateTime.Now);
+        var day = S.State.WorkingSince ?? S.Time;
+        await S.ToggleShift(S.Time);
         await Done(day);
     }
 
     public async Task ToggleRest()
     {
         if (TooSoon()) return;
-        await S.ToggleRest(DateTime.Now);
-        await Done(DateTime.Now);
+        await S.ToggleRest(S.Time);
+        await Done(S.Time);
     }
 
     /// <summary>Shows the month in which it was saved.</summary>
@@ -134,7 +158,9 @@
 
     async Task Move(ChangeEventArgs e)
     {
-        if (TimeOnly.TryParse(e.Value?.ToString(), out var time)) await S.MoveStart(time, DateTime.Now);
+        var old = S.State.WorkingSince ?? S.State.RestingSince;
+        if (TimeOnly.TryParse(e.Value?.ToString(), out var time)) await S.MoveStart(time, S.Time);
+        if (old == (S.State.WorkingSince ?? S.State.RestingSince)) refused++;
     }
 
     /// <summary>True for the second half of a double tap, which would undo what the first one did.</summary>

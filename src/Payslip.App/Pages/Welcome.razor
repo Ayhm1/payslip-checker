@@ -21,18 +21,19 @@
     }
     else
     {
-        <h1 tabindex="-1" @ref="title">@S.T("كم إلك عن جد؟", "What are you really owed?")</h1>
-        <p>@S.T("كبسة لما تبلش وكبسة لما تخلص. بنحسبلك كل يوم، وبآخر الشهر بتعرف إذا القسيمة ناقصة.", "Tap when you start and tap when you finish. Each day is worked out for you, and at the end of the month you see if your payslip is short.")</p>
+        <h1 tabindex="-1" @ref="title">@S.T("قديش إلك عن جد؟", "What are you really owed?")</h1>
+        <p>@S.T("كبسة لما تبلش وكبسة لما تخلص. بنحسبلك كل يوم، وبآخر الشهر بتعرف إذا القسيمة (תלוש) ناقصة.", "Tap when you start and tap when you finish. Each day is worked out for you, and at the end of the month you see if your payslip (תלוש) is short.")</p>
         <form @onsubmit="Finish">
             @if (S.State.AgreedRate <= 0)
             {
             <label class="wage">@S.T("أجر الساعة", "Hourly pay") <span>₪</span>
                 <NumberBox Value="rate" ValueChanged="v => (rate, sure) = (v, false)" step="any" enterkeyhint="go" />
             </label>
+            <p class="note">@S.T("مكتوب بالقسيمة (תעריף). بتقدر تحطه بعدين.", "It is on your payslip (תעריף). You can also add it later.")<br />@S.T("الحساب على 5 أيام بالأسبوع والعطلة السبت. عندك غير هيك؟ غيّرها بعدين من «شروطي».", "This assumes 5 working days a week and rest on Saturday. Different for you? Change it later in My terms.")</p>
             }
             @if (sure)
             {
-                <p class="error" role="alert">@S.T("هاد أجر ساعة، مش شهر. تأكد من الرقم.", "This is pay per hour, not per month. Check the number.")</p>
+                <p class="error" role="alert">@S.T("هون أجر ساعة، مش شهر. تأكد من الرقم.", "This is pay per hour, not per month. Check the number.")</p>
             }
             <button type="submit" class="main">@S.T("يلا نبلش", "Let's start")</button>
         </form>

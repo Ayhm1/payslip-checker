@@ -53,7 +53,7 @@ public static class OvertimeCalculator
         return results;
     }
 
-    static DateOnly WeekStart(DateOnly date) => date.AddDays(-(int)date.DayOfWeek);
+    public static DateOnly WeekStart(DateOnly date) => date.AddDays(-(int)date.DayOfWeek);
 
     // shortcut: the break is assumed to be mid-shift, ask for its start time if it can fall on the edge of rest time.
     static IEnumerable<DateTime> WorkedMinutes(Shift shift)

@@ -35,16 +35,32 @@
     <div id="blazor-error-ui">
         صار خطأ · Something went wrong.
         <a href="." class="reload">افتح من جديد · Reload</a>
-        <span class="dismiss">🗙</span>
+        <button type="button" class="dismiss" aria-label="سكّر · Close">🗙</button>
     </div>
     <script src="app.js"></script>
     <noscript>التطبيق بده JavaScript · This app needs JavaScript.</noscript>
     <script>
-        const failed = () => document.getElementById('blazor-error-ui').style.display = 'block';
-        if (!window.WebAssembly) failed();
+        // Without new syntax, because an old browser must get far enough to say that it is old.
+        var stopped = false;
+        function failed(arabic, english) {
+            stopped = true;
+            document.getElementById('blazor-error-ui').style.display = 'block';
+            var status = document.querySelector('.loading p');
+            // The Android app has no internet to check.
+            if (status && !window.Android) status.innerHTML = '<span lang="ar" dir="rtl">' + arabic + '</span><br><span lang="en" dir="ltr">' + english + '</span>';
+        }
+        function cut() { failed('ما كمّل التحميل. شيّك الإنترنت وافتح من جديد.', 'Loading did not finish. Check your internet and reload.'); }
+        // .NET needs WebAssembly exceptions, and Tag came with them.
+        if (!window.WebAssembly || !WebAssembly.Tag) failed('المتصفح قديم. حدّثه وافتح من جديد.', 'This browser is too old. Update it and open this page again.');
+        else try { localStorage.length; } catch (e) { failed('المتصفح مانع الحفظ. اسمح بالكوكيز، أو جرّب متصفح تاني.', 'The browser blocks saving. Allow cookies, or try another browser.'); }
     </script>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" onerror="failed()"></script>
-    <script>if (!window.Android) navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false" onerror="cut()"></script>
+    <script>
+        // Blazor reports some failed starts only here, and shows nothing.
+        addEventListener('unhandledrejection', function (e) { if (/start platform/.test(e.reason)) cut(); });
+        if (!stopped) Blazor.start();
+        if (!window.Android && navigator.serviceWorker) navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).catch(function () { });
+    </script>
 </body>
 
 </html>

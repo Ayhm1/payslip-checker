@@ -17,11 +17,13 @@ find_text() {
     if [ -n "$at" ]; then echo "$at" | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; return; fi
     sleep 2
   done
-  shot "missing-$RANDOM"; echo "Not on screen: $1" >&2; screen >&2; adb logcat -d -t 200 >&2; return 1
+  shot "missing-$RANDOM"; echo "Not on screen: $1" >&2; screen >&2; adb logcat -d | grep -E 'FATAL|AndroidRuntime|mono|DOTNET|Payslip|ayhm1' | tail -150 >&2; return 1
 }
 tap() { adb shell input tap $(find_text "$1"); }
-# The same broadcast that the widget's buttons send.
-widget() { adb shell am broadcast -n $app/$app.Widget -a "$app.TAP_$1" > /dev/null; sleep 1; }
+# The same broadcast that the widget's buttons send. A second tap within 3 seconds does not count.
+widget() { sleep 3; adb shell am broadcast -n $app/$app.Widget -a "$app.TAP_$1" > /dev/null; sleep 1; }
+# The widget is on the second page of the home screen. A second press always goes to the first.
+home() { adb shell input keyevent HOME; sleep 2; adb shell input keyevent HOME; sleep 2; adb shell input swipe 900 1100 100 1100 200; sleep 2; }
 open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
 # The connection can drop for a moment right after a start.
 root() { for _ in 1 2 3 4 5; do adb root && break; sleep 5; done; adb wait-for-device; }
@@ -35,39 +37,37 @@ root
 open
 find_text 'English'; shot 1-welcome
 tap 'عربي'; find_text 'أجر الساعة'; shot 1-hourly-pay
-tap 'أجر الساعة'; adb shell input text 52; adb shell input keyevent 66; find_text 'بلش اليوم'
+tap 'أجر الساعة'; adb shell input text 52; adb shell input keyevent 66; find_text 'بلش شغل'
 # The settings tab, by its place, because other texts name it too. The button is at its end.
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
-tap 'حط كبسة'; sleep 3; shot 2-pin-widget
+tap 'حط الويدجت'; sleep 3; shot 2-pin-widget
 tap 'Add' ; sleep 3; adb shell input keyevent HOME; sleep 3; shot 3-home
 
 widget shift; sleep 4; shot 4-widget-working
 adb shell am force-stop $app
 open
-find_text 'خلص اليوم'; shot 5-app-working
+find_text 'خلّص شغل'; shot 5-app-working
 for round in 1 2 3 4 5 6; do
-  adb shell input keyevent HOME; widget shift; open; find_text 'بلش اليوم' > /dev/null
-  adb shell input keyevent HOME; widget shift; open; find_text 'خلص اليوم' > /dev/null
+  adb shell input keyevent HOME; widget shift; open; find_text 'بلش شغل' > /dev/null
+  adb shell input keyevent HOME; widget shift; open; find_text 'خلّص شغل' > /dev/null
   echo "Round $round works"
 done
-adb shell input keyevent HOME; widget shift; sleep 1; shot 6-widget-done
-open; find_text 'بلش اليوم'; shot 6-app-done
-adb shell input keyevent HOME; widget rest; sleep 1; shot 7-widget-rest
-open; find_text 'نهاية العطلة'; shot 8-app-rest
+home; widget shift; sleep 1; shot 6-widget-done
+open; find_text 'بلش شغل'; shot 6-app-done
+home; widget rest; sleep 1; shot 7-widget-rest
+open; find_text 'خلّص عطلة'; shot 8-app-rest
 # What was just saved must survive the app being killed at once.
-adb shell am force-stop $app; open; find_text 'نهاية العطلة'
+adb shell am force-stop $app; open; find_text 'خلّص عطلة'
 
 # A nine hour shift with the app closed and the phone restarted in between, using only the widget.
 root; adb shell settings put global auto_time 0
 # Later than now, because the clock must not run backwards.
-adb shell date 010507002027.10; widget shift; adb shell input keyevent HOME; sleep 2; find_text 'الإضافي من 16:06'; shot 9-long-start
+adb shell date 010507002027.10; widget shift; home; find_text 'الإضافي من 16:06'; shot 9-long-start
 adb shell am force-stop $app
 adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15
 root
 adb shell settings put global auto_time 0; adb shell date 010516052027.40; sleep 2
-widget shift; adb shell wm dismiss-keyguard; adb shell input keyevent HOME; sleep 2
-# A restart goes back to the first page of the home screen, and the widget is on the second.
-adb shell input swipe 900 1100 100 1100 200; sleep 2
+widget shift; adb shell wm dismiss-keyguard; home
 # The app is still closed, so the widget worked out this money by itself.
 find_text '₪446'; shot 10-long-end
 open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
@@ -78,7 +78,7 @@ echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"
 # The message can cover the calendar until it fades. The comma tells the day from the last shift line, which names it too.
 sleep 12
 adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5,'; sleep 2; find_text 'اشتغلت'; shot 12-day
-adb shell input keyevent BACK; sleep 2; find_text 'بلش اليوم'
+adb shell input keyevent BACK; sleep 2; find_text 'بلش شغل'
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
 tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
 tap '(?i:save)'; sleep 3; shot 14-saved
@@ -95,7 +95,7 @@ pull() {
   else adb shell input swipe $a $y $((c - 120)) $y 1500; fi
   sleep 1; adb shell input tap 540 2000; sleep 2; shot "$2"
 }
-adb shell input keyevent HOME; sleep 2; adb shell input swipe 900 1100 100 1100 200; sleep 2
+home
 pull down 15-tall || true
 widget shift; sleep 2; shot 16-tall-working
 pull up 17-low || true

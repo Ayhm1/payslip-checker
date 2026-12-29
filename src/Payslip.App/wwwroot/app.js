@@ -13,11 +13,17 @@ navigator.storage?.persist?.();
 
 const bubble = () => document.getElementById('install');
 
+let tucking;
+function tuckLater(el) {
+    clearTimeout(tucking);
+    tucking = setTimeout(() => el.classList.add('tucked'), 6000);
+}
+
 function showBubble() {
     const el = bubble();
     if (!el) return;
     el.hidden = window.Android || installed || !installPrompt;
-    if (!el.hidden) setTimeout(() => el.classList.add('tucked'), 6000);
+    if (!el.hidden) tuckLater(el);
 }
 
 // The bubble follows the finger, then slides into the nearest side of the screen.
@@ -54,7 +60,10 @@ function makeDraggable(el) {
     el.addEventListener('pointercancel', drop);
     el.addEventListener('click', () => {
         if (moved) moved = false;
-        else if (el.classList.contains('tucked')) el.classList.remove('tucked');
+        else if (el.classList.contains('tucked')) {
+            el.classList.remove('tucked');
+            tuckLater(el);
+        }
         else app.install();
     });
 }
@@ -140,20 +149,49 @@ async function readWords(language, image, progress) {
 // The Hebrew model misreads most digits and the English one reads them well,
 // so the words come from the first and the numbers from the second.
 async function readImage(image, progress) {
+    eraseTableLines(image);
     const [hebrew, english] = await Promise.all([readWords('heb', image, () => { }), readWords('eng', image, progress)]);
     const lines = hebrew.map(l => ({ ...middle(l), words: l.words.filter(w => /[\u05d0-\u05ea]/.test(w.text)) }));
     for (const line of english) {
-        const numbers = line.words.filter(w => !/[a-z]/i.test(w.text)).map(w => ({ ...w, text: w.text.replace(/^[^\d%]+|[^\d%]+$/g, '') })).filter(w => /^[\d.,:/%-]*\d[\d.,:/%-]*$/.test(w.text));
+        const numbers = line.words.filter(w => !/[a-z]/i.test(w.text)).map(w => ({ ...w, text: w.text.replace(/[–—]/g, '-').replace(/^[^\d%-]+|[^\d%-]+$/g, '') })).filter(w => /^[\d.,:/%-]*\d[\d.,:/%-]*$/.test(w.text));
         if (!numbers.length) continue;
         const { y, height } = middle(line);
         const same = lines.filter(l => Math.abs(l.y - y) < height / 2).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
-        if (same) same.words.push(...numbers);
+        // The English model also finds a stray 10 inside a Hebrew word such as נטו.
+        if (same) same.words.push(...numbers.filter(n => !/^\d+$/.test(n.text) || !same.words.some(w => /^\D*[\u05d0-\u05ea]{2}\D*$/.test(w.text) && w.bbox.x0 < middleX(n) && middleX(n) < w.bbox.x1)));
         else lines.push({ y, height, words: numbers });
     }
     return lines.sort((a, b) => a.y - b.y).map(l => l.words.sort((a, b) => b.bbox.x0 - a.bbox.x0).map(w => w.text).join(' '));
 }
 
+const middleX = ({ bbox }) => (bbox.x0 + bbox.x1) / 2;
 const middle = ({ bbox }) => ({ y: (bbox.y0 + bbox.y1) / 2, height: bbox.y1 - bbox.y0 });
+
+// The reader takes the lines of a table for letters and loses the rows, so paint them over. A line is long, thin
+// and darker than the paper on both sides of it. Letters have gaps between them, so they never get that long.
+function eraseTableLines(canvas) {
+    const draw = canvas.getContext('2d'), picture = draw.getImageData(0, 0, canvas.width, canvas.height);
+    const { data, width, height } = picture, light = new Uint8Array(width * height), side = 7, long = 90;
+    for (let i = 0; i < light.length; i++) light[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
+    const erase = (along, across, step, over) => {
+        for (let a = side; a < across - side; a++)
+            for (let b = 0, from = 0; b <= along; b++) {
+                const at = a * over + b * step, paper = b < along && Math.min(light[at - side * over], light[at + side * over]);
+                if (b < along && light[at] < paper - 20) continue;
+                if (b - from >= long)
+                    for (let i = from; i < b; i++)
+                        // The edges of a line are blurred, so its neighbours go too.
+                        for (let n = -2; n <= 2; n++) {
+                            const spot = a * over + i * step;
+                            data.fill(Math.min(light[spot - side * over], light[spot + side * over]), (spot + n * over) * 4, (spot + n * over) * 4 + 3);
+                        }
+                from = b + 1;
+            }
+    };
+    erase(width, height, 1, width);
+    erase(height, width, width, 1);
+    draw.putImageData(picture, 0, 0);
+}
 
 async function photoToCanvas(file) {
     const photo = await createImageBitmap(file);
@@ -204,12 +242,19 @@ function rows(items) {
 // window.Android exists only inside the Android app, see src/Payslip.Android.
 window.app = {
     isNative: () => !!window.Android,
+    offset: time => (time ? new Date(time) : new Date()).getTimezoneOffset(),
     // The Android app keeps its own copy, because the page's storage can reach the disk a few seconds late.
     load: key => window.Android?.load() ?? localStorage.getItem(key),
     store(key, json) {
         window.Android?.store(json);
-        localStorage.setItem(key, json);
+        try {
+            localStorage.setItem(key, json);
+        } catch (e) {
+            if (!window.Android) throw e;
+        }
     },
+    // A message behind the open day was not read yet, and one under a finger is about to be undone.
+    messageWaits: () => !!document.querySelector('dialog[open], .toast:active'),
     addWidget: () => window.Android.addWidget(),
     widgetTaps: () => window.Android?.taps().split('\n').filter(Boolean) ?? [],
     widgetTapSaved: () => window.Android.tapSaved(),
@@ -233,6 +278,9 @@ window.app = {
         sheet.oncancel = close;
         sheet.onclick = e => { if (e.target === sheet) close(e); };
         sheet.onclose = () => { if (sheet.dataset.open) sheet.showModal(); };
+        // A button that opens a form goes away with the tap, and a screen reader would lose its place.
+        sheet.watch ??= new MutationObserver(() => sheet.open && document.activeElement === document.body && sheet.focus({ preventScroll: true }));
+        sheet.watch.observe(sheet, { childList: true, subtree: true });
         sheet.dataset.open = '1';
         if (!sheet.open) sheet.showModal();
     },
@@ -259,7 +307,7 @@ window.app = {
     },
     async install() {
         if (installed) return 'installed';
-        if (!installPrompt) return 'manual';
+        if (!installPrompt) return /iPhone|iPad/.test(navigator.userAgent) ? 'iphone' : 'manual';
         installPrompt.prompt();
         const { outcome } = await installPrompt.userChoice;
         installPrompt = undefined;
@@ -288,12 +336,15 @@ window.app = {
         const file = input.files[0];
         if (!file) return { problem: 'empty' };
         const progress = p => dotnet.invokeMethodAsync('ReadProgress', Math.round(p * 100));
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         try {
-            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
             return { lines: isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress) };
         } catch (e) {
             console.info('Could not read the file:', e?.message);
-            return { problem: e?.name === 'PasswordException' ? 'password' : navigator.onLine || window.Android ? 'unreadable' : 'offline' };
+            if (e?.name === 'PasswordException') return { problem: 'password' };
+            // A phone can have a network and still no internet, so ask for a file of the reader itself.
+            const reader = await fetch(lib(isPdf ? 'pdf.worker.min.mjs' : 'heb.traineddata')).then(r => r.ok, () => false);
+            return { problem: reader ? 'unreadable' : 'offline' };
         }
     },
 };

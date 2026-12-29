@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- For one or two cells: only the round button, with the running clock inside it. -->
+<!-- For one or two cells: only the round button, with the running clock inside it. Widget.View makes it smaller in a smaller cell. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
     android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl">
-  <LinearLayout android:id="@+id/button" android:layout_width="72dp" android:layout_height="72dp" android:layout_gravity="center"
-      android:orientation="vertical" android:gravity="center" android:background="@drawable/circle_full">
-    <TextView android:id="@+id/shift" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center"
-        android:textColor="@color/on_work" android:textSize="15sp" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nشغل" />
-    <Chronometer android:id="@+id/clock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-        android:textColor="@color/ink" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
+  <LinearLayout android:id="@+id/button" android:layout_width="72dp" android:layout_height="72dp" android:layout_gravity="center" android:padding="8dp"
+      android:orientation="vertical" android:gravity="center" android:background="@drawable/circle_full" android:foreground="@drawable/press">
+    <TextView android:id="@+id/shift" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center"
+        android:textColor="@color/on_work" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8dp" android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="0.5dp" android:maxLines="2" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nشغل" />
+    <Chronometer android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="15dp" android:layout_marginHorizontal="3dp" android:layout_marginBottom="6dp" android:gravity="center" android:maxLines="1" android:includeFontPadding="false"
+        android:textColor="@color/ink" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8dp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="0.5dp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
   </LinearLayout>
 </FrameLayout>

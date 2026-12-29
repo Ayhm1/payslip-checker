@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using Android.App;
 using Android.Appwidget;
 using Android.Content;
@@ -14,7 +16,7 @@ namespace Payslip.Android;
 
 /// <summary>Shows the web app from files inside the APK, and gives it what a web page cannot do: the widget, the camera, saving a file.</summary>
 [Activity(Name = "com.ayhm1.payslip.MainActivity", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.UiMode,
     WindowSoftInputMode = SoftInput.AdjustResize)]
 public class MainActivity : Activity
 {
@@ -31,6 +33,11 @@ public class MainActivity : Activity
     {
         base.OnCreate(state);
         PhotoProvider.FileFor(this).Delete();
+        if (WebViewTooOld())
+        {
+            AskForUpdate();
+            return;
+        }
 
         web = new WebView(this);
         web.Settings.JavaScriptEnabled = true;
@@ -51,6 +58,29 @@ public class MainActivity : Activity
         web.LoadUrl(Site.Home);
     }
 
+    /// <summary>Before version 95 a web view cannot start .NET, and the page would say "Loading" forever. None at all when it is turned off.</summary>
+    bool WebViewTooOld()
+    {
+        if (WebView.CurrentWebViewPackage is null) return true;
+        var chrome = Regex.Match(WebSettings.GetDefaultUserAgent(this) ?? "", @"Chrome/(\d+)");
+        return chrome.Success && int.Parse(chrome.Groups[1].Value) < 95;
+    }
+
+    void AskForUpdate()
+    {
+        string package = WebView.CurrentWebViewPackage?.PackageName ?? "com.google.android.webview";
+        var ask = new AlertDialog.Builder(this)
+            .SetMessage("التطبيق بده WebView، وهو عندك قديم أو مطفي. حدّثه أو شغّله من Google Play، وارجع افتح التطبيق.\n\nThe part of the phone that shows this app is too old or turned off. Update it or turn it on in Google Play, then open the app again.")!
+            .SetPositiveButton("Google Play", (_, _) =>
+            {
+                try { StartActivity(new Intent(Intent.ActionView, AndroidUri.Parse("https://play.google.com/store/apps/details?id=" + package))); }
+                catch (ActivityNotFoundException) { }
+            })!
+            .Create()!;
+        ask.DismissEvent += (_, _) => Finish();
+        ask.Show();
+    }
+
     /// <summary>The colors around the page, for the light or the dark theme the phone has now.</summary>
     void Paint()
     {
@@ -66,7 +96,8 @@ public class MainActivity : Activity
         }
         int dark = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
         bool night = (Resources!.Configuration!.UiMode & global::Android.Content.Res.UiMode.NightMask) == global::Android.Content.Res.UiMode.NightYes;
-        Window!.InsetsController?.SetSystemBarsAppearance(night ? 0 : dark, dark);
+        // Through the decor view, because Android fails when a window that is still empty is asked.
+        Window!.DecorView.WindowInsetsController?.SetSystemBarsAppearance(night ? 0 : dark, dark);
     }
 
     /// <summary>The theme changed, at sunset for example. The page stays as it is, with what was typed in it.</summary>
@@ -128,10 +159,21 @@ public class MainActivity : Activity
 
     void AskWhereToSave(string name, string text)
     {
-        File.WriteAllText(BackupFile, text);
-        StartActivityForResult(new Intent(Intent.ActionCreateDocument).AddCategory(Intent.CategoryOpenable)!
-            .SetType("application/json")!.PutExtra(Intent.ExtraTitle, name)!, SaveFile);
+        try
+        {
+            File.WriteAllText(BackupFile, text);
+            StartActivityForResult(new Intent(Intent.ActionCreateDocument).AddCategory(Intent.CategoryOpenable)!
+                .SetType("application/json")!.PutExtra(Intent.ExtraTitle, name)!, SaveFile);
+        }
+        catch (Exception e)
+        {
+            // A full phone, or one without the system's file picker.
+            global::Android.Util.Log.Warn("Payslip", e.ToString());
+            Say("ما انحفظت النسخة. شوف إذا التلفون مليان.", "Backup not saved. Check if the phone is full.");
+        }
     }
+
+    void Say(string arabic, string english) => Toast.MakeText(this, new Clock(this).Text(arabic, english), ToastLength.Long)!.Show();
 
     protected override void OnActivityResult(int request, Result result, Intent? data)
     {
@@ -139,6 +181,8 @@ public class MainActivity : Activity
         if (request == ChooseFile)
         {
             var file = result != Result.Ok ? null : data?.Data ?? (PhotoProvider.FileFor(this).Length() > 0 ? PhotoProvider.Address : null);
+            // Android closed the app behind the camera or the file list, so the page that asked is gone.
+            if (chosen is null && file is not null) Say("التلفون سكّر التطبيق وإنت بتختار. اختار الملف كمان مرة.", "The phone closed the app while you were choosing. Choose the file again.");
             chosen?.OnReceiveValue(file is null ? null : new[] { file });
             chosen = null;
         }
@@ -151,9 +195,11 @@ public class MainActivity : Activity
                 File.Delete(BackupFile);
                 Toast.MakeText(this, new Clock(this).Text("انحفظت النسخة.", "Backup saved."), ToastLength.Short)!.Show();
             }
-            catch (Exception e) when (e is IOException or Java.IO.IOException)
+            catch (Exception e)
             {
-                Toast.MakeText(this, new Clock(this).Text("ما انحفظت النسخة. جرب مكان تاني.", "Backup not saved. Try another place."), ToastLength.Long)!.Show();
+                // The place can belong to any app, a cloud drive for example, and each fails in its own way.
+                global::Android.Util.Log.Warn("Payslip", e.ToString());
+                Say("ما انحفظت النسخة. جرب مكان تاني.", "Backup not saved. Try another place.");
             }
         }
     }
@@ -246,8 +292,12 @@ public class MainActivity : Activity
         [JavascriptInterface, Export("store")]
         public void Store(string json)
         {
-            // Written beside the old file and then moved, so a crash never leaves half a file.
-            File.WriteAllText(app.StateFile + ".new", json);
+            // Written beside the old file and then moved, so a crash never leaves half a file. On the disk before the move, or an empty battery could.
+            using (var file = File.Create(app.StateFile + ".new"))
+            {
+                file.Write(Encoding.UTF8.GetBytes(json));
+                file.Flush(flushToDisk: true);
+            }
             File.Move(app.StateFile + ".new", app.StateFile, overwrite: true);
         }
 

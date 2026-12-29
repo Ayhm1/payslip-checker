@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What is happening now, beside two round buttons like the one in the app. -->
+<!-- What is happening now, beside two round buttons like the one in the app. Their text shrinks to stay inside the circle when the phone's text is large. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical"
     android:background="@drawable/card" android:paddingHorizontal="10dp" android:paddingVertical="4dp" android:layoutDirection="rtl">
-  <LinearLayout android:id="@+id/top" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
       android:orientation="vertical" android:gravity="center_vertical" android:paddingHorizontal="6dp">
-    <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
+    <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="3" android:ellipsize="end"
         android:textAlignment="viewStart" android:textColor="@color/muted" android:textSize="13sp" android:text="كاشف الراتب" />
     <Chronometer android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false"
         android:textAlignment="viewStart" android:textColor="@color/ink" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
@@ -15,7 +15,7 @@
         android:textAlignment="viewStart" android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
   </LinearLayout>
   <TextView android:id="@+id/rest" android:layout_width="58dp" android:layout_height="58dp" android:layout_marginEnd="8dp"
-      android:gravity="center" android:background="@drawable/circle_rest" android:textColor="@color/rest" android:textSize="12sp" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nعطلة" />
+      android:foreground="@drawable/press" android:gravity="center" android:background="@drawable/circle_rest" android:textColor="@color/rest" android:padding="7dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8dp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="0.5dp" android:maxLines="2" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nعطلة" />
   <TextView android:id="@+id/shift" android:layout_width="70dp" android:layout_height="70dp"
-      android:gravity="center" android:background="@drawable/circle_full" android:textColor="@color/on_work" android:textSize="15sp" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nشغل" />
+      android:foreground="@drawable/press" android:gravity="center" android:background="@drawable/circle_full" android:textColor="@color/on_work" android:padding="8dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8dp" android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="0.5dp" android:maxLines="2" android:textStyle="bold" android:lineSpacingMultiplier="0.8" android:includeFontPadding="false" android:text="بلش\nشغل" />
 </LinearLayout>

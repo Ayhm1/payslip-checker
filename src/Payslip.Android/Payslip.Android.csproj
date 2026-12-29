@@ -7,9 +7,11 @@
     <RootNamespace>Payslip.Android</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Dates and numbers look the same in every phone language, as in the app. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
     <ApplicationId>com.ayhm1.payslip</ApplicationId>
-    <ApplicationVersion>7</ApplicationVersion>
-    <ApplicationDisplayVersion>1.6</ApplicationDisplayVersion>
+    <ApplicationVersion>8</ApplicationVersion>
+    <ApplicationDisplayVersion>1.7</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- arm for older phones, x64 for the emulator, left out with -p:PhoneOnly=true. -->
     <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>

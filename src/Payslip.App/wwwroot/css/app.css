@@ -2,26 +2,54 @@
 @font-face { font-family: Alexandria; src: url(../fonts/latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
 
 /* Color has one job here: amber is work, violet is a night shift, teal is rest, coral is overtime. The rest is ink on paper. */
+/* Not light-dark(), which needs Chrome 123. A phone that does not update its web view would show no colors at all. */
 :root {
     color-scheme: light dark;
-    --page: light-dark(#eef1f5, #0d1218);
-    --card: light-dark(#fff, #171e27);
-    --sunk: light-dark(#eef1f5, #222b37);
-    --ink: light-dark(#121a24, #eef2f6);
-    --muted: light-dark(#586474, #9aa7b6);
-    --edge: light-dark(#7d899a, #66748a);
+    --page: #eef1f5;
+    --card: #fff;
+    --sunk: #eef1f5;
+    --ink: #121a24;
+    --muted: #586474;
+    --edge: #7d899a;
     --work: #ffb52e;
     --on-work: #1d1402;
-    --work-soft: light-dark(#ffe7b8, #4a3812);
-    --night: light-dark(#4b4fc4, #7478ea);
-    --rest: light-dark(#0b7469, #34c3b2);
-    --extra: light-dark(#ef6f3c, #ff8d5c);
-    --bad: light-dark(#c02a1b, #ff8a7a);
+    --work-soft: #ffe7b8;
+    --night: #4b4fc4;
+    --rest: #0b7469;
+    --extra: #ef6f3c;
+    --bad: #c02a1b;
+    --ring: #dfe4eb;
+    --track: #dfe4eb;
+    --on-night: #fff;
+    --undo: #ffb52e;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --page: #0d1218;
+        --card: #171e27;
+        --sunk: #222b37;
+        --ink: #eef2f6;
+        --muted: #9aa7b6;
+        --edge: #66748a;
+        --work-soft: #4a3812;
+        --night: #7478ea;
+        --rest: #34c3b2;
+        --extra: #ff8d5c;
+        --bad: #ff8a7a;
+        --ring: #2b3543;
+        --track: #222b37;
+        --on-night: #0d1218;
+        --undo: #8a4b00;
+    }
 }
 
 * { box-sizing: border-box; }
+/* A field that gets the focus must not end up under the bar. */
+html { scroll-padding-bottom: 6rem; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 Alexandria, system-ui, sans-serif; }
-main { max-width: 32rem; margin: auto; padding: .75rem .75rem calc(6.5rem + env(safe-area-inset-bottom)); }
+/* The Android app makes the letters larger, but not rem or em. ch and lh do follow the letters, so what must grow with them uses those. */
+main, nav { container-type: inline-size; }
+main { max-width: 32rem; margin: auto; padding: .75rem .75rem calc(4.95rem + 1lh + env(safe-area-inset-bottom)); }
 p { margin: .5rem 0; }
 h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
 h2 { margin: 0 0 .75rem; font-size: 1.1rem; font-weight: 700; }
@@ -35,13 +63,13 @@ button { min-height: 48px; font: inherit; color: inherit; cursor: pointer; -webk
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .main { width: 100%; min-height: 54px; margin-top: .75rem; font-weight: 700; color: var(--on-work); background: var(--work); border: 0; border-radius: 18px; }
 .main:disabled { color: var(--muted); background: var(--sunk); cursor: default; }
-.plain { margin-inline-end: 1.25rem; padding: 0; background: none; border: 0; text-decoration: underline; text-underline-offset: .3em; }
+.plain { min-width: 44px; margin-inline-end: 1.25rem; padding: 0; background: none; border: 0; text-decoration: underline; text-underline-offset: .3em; }
 
 button { transition: transform .12s; }
 button:active { transform: scale(.96); }
 
 /* The first screen. The loading page has the same circle, so one grows out of the other. */
-.welcome { display: flex; flex-direction: column; align-items: center; min-height: 100dvh; padding: 16dvh 1.25rem 1.5rem; text-align: center; }
+.welcome { display: flex; flex-direction: column; align-items: center; min-height: 100vh; min-height: 100dvh; padding: 16vh 1.25rem 1.5rem; padding-top: 16dvh; text-align: center; }
 .welcome > * { width: 100%; max-width: 22rem; }
 .welcome h1 { margin: 1.75rem 0 1.5rem; font-size: 1.9rem; font-weight: 800; line-height: 1.35; outline: none; }
 .welcome h1 span { display: block; }
@@ -54,7 +82,7 @@ button:active { transform: scale(.96); }
 .chosen .hello b { font-size: 35px; }
 .hello svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 11; }
 .hello circle { stroke: var(--sunk); stroke-dasharray: var(--long, 100) 100; stroke-dashoffset: var(--from, 0); }
-.welcome .hello circle:first-child { stroke: light-dark(#dfe4eb, #222b37); }
+.welcome .hello circle:first-child { stroke: var(--track); }
 /* One working day going round: normal hours, then 125%, then 150%. */
 .hello .normal { --long: 67; stroke: var(--work); animation: fill .7s .1s both ease-in; }
 .hello .extra { --long: 17; --from: -67; stroke: var(--extra); animation: fill .25s .8s both linear; }
@@ -64,7 +92,8 @@ button:active { transform: scale(.96); }
 .languages { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .languages button { min-height: 64px; font-size: 1.15rem; font-weight: 700; color: var(--on-work); background: var(--work); border: 0; border-radius: 20px; }
 .welcome .wage { flex-wrap: wrap; padding: .75rem 1rem; text-align: start; background: var(--card); border-radius: 20px; }
-.welcome .wage input { flex: 1; min-width: 6rem; max-width: 9rem; }
+.welcome .wage input { flex: 1; max-width: max(9rem, 5.3ch); }
+.welcome .note { margin: .75rem 0 0; }
 .welcome .error { margin: .75rem 0 0; color: var(--bad); }
 .welcome .plain { width: auto; margin: .75rem 0 0; color: var(--muted); }
 .welcome:not(.loading) > :not(.hello) { animation: arrive .4s both cubic-bezier(.2, .8, .3, 1); }
@@ -82,7 +111,7 @@ button:active { transform: scale(.96); }
 .clock { display: flex; flex-direction: column; align-items: center; padding: .75rem 0 1.25rem; text-align: center; }
 .clock p { margin: .15rem 1rem; color: var(--muted); font-size: .9rem; }
 .clock p b { color: var(--ink); }
-.dial { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(82vw, 15.6em); aspect-ratio: 1; margin-bottom: .75rem; color: var(--on-work); background: var(--card); isolation: isolate; border: 0; border-radius: 50%; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform .2s; }
+.dial { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(82vw, 22ch, 26rem); aspect-ratio: 1; margin-bottom: .75rem; color: var(--on-work); background: var(--card); isolation: isolate; border: 0; border-radius: 50%; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform .2s; }
 /* The amber is a layer of its own, so it can shrink away when the clock starts and grow back when it ends. */
 .dial::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 42%, #ffc454, var(--work) 70%); border-radius: 50%; transition: transform .25s cubic-bezier(.2, .8, .3, 1), opacity .15s; }
 .dial.working::before, .dial.resting::before { transform: scale(.3); opacity: 0; }
@@ -94,21 +123,23 @@ button:active { transform: scale(.96); }
 .dial .time { font-size: 2.3rem; font-weight: 700; line-height: 1.2; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .dial .earned { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dial svg { position: absolute; inset: 0; transform: rotate(-90deg) scale(1.0257); fill: none; stroke-width: 11; }
-.dial circle { stroke: light-dark(#dfe4eb, #2b3543); }
+.dial circle { stroke: var(--ring); }
 .dial:not(.working, .resting) svg { display: none; }
 .dial .normal { stroke: var(--work); }
 .dial .extra { stroke: var(--extra); }
 .dial .high { stroke: var(--bad); }
 .dial .rest { stroke: var(--rest); }
 .pill { min-height: 48px; margin-top: .5rem; padding: 0 1.4rem; font-weight: 600; color: var(--rest); background: none; border: 2px solid currentColor; border-radius: 24px; }
+.pill + fieldset { margin-top: 1rem; }
 .fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; margin-top: .5rem; }
-.fix label { display: flex; align-items: center; gap: .6rem; margin: 0; }
-.fix input { width: 8.5rem; margin: 0; background: var(--card); }
+.fix label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; margin: 0; }
+.fix input { width: max(8.5rem, 12ch); margin: 0; background: var(--card); }
 .fix .plain { margin: 0; }
 
 /* The month */
 .month { display: flex; align-items: center; justify-content: space-between; margin: -.4rem 0 .25rem; }
-.month button { width: 48px; font-size: 1.7rem; line-height: 1; background: none; border: 0; }
+.month h1 { text-align: center; }
+.month button { flex: none; width: 48px; font-size: 1.7rem; line-height: 1; background: none; border: 0; }
 .sums { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: .5rem; margin-bottom: 1rem; }
 .sums p { margin: 0; }
 .sums small { display: block; }
@@ -116,10 +147,12 @@ button:active { transform: scale(.96); }
 .sums .net { font-size: 1.1rem; font-weight: 700; }
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .calendar span { text-align: center; color: var(--muted); font-size: .78rem; }
-.calendar button { min-height: 52px; padding: .15rem 0; font-weight: 600; line-height: 1.25; background: var(--sunk); border: 0; border-radius: 14px; transition: transform .15s; }
+.calendar button { position: relative; min-height: 52px; padding: .15rem 0; font-weight: 600; line-height: 1.25; background: var(--sunk); border: 0; border-radius: 14px; transition: transform .15s; }
+/* A tap in the gap counts for the nearest day. */
+.calendar button::after { content: ""; position: absolute; inset: -2.5px; }
 .calendar small { display: block; min-height: 1rem; font-size: .72rem; font-weight: 500; color: inherit; }
 .calendar .day, .legend .day { color: var(--on-work); background: var(--work); }
-.calendar .night, .legend .night { color: light-dark(#fff, #0d1218); background: var(--night); }
+.calendar .night, .legend .night { color: var(--on-night); background: var(--night); }
 .calendar .off { background: none; box-shadow: inset 0 0 0 2px var(--edge); }
 .calendar .running { background: var(--card); box-shadow: inset 0 0 0 3px var(--work); }
 .calendar .resting, .legend .resting { background-image: linear-gradient(var(--rest), var(--rest)); background-repeat: no-repeat; background-position: 50% calc(100% - 4px); background-size: 22px 4px; }
@@ -129,6 +162,7 @@ button:active { transform: scale(.96); }
 .calendar .ahead { color: var(--ink); background-color: transparent; box-shadow: inset 0 0 0 2px var(--work); }
 .calendar .ahead.night { box-shadow: inset 0 0 0 2px var(--night); }
 .calendar .today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.calendar .today:focus-visible { outline-width: 5px; }
 .calendar.next { --side: -24px; }
 .calendar.previous { --side: 24px; }
 [dir=ltr] .calendar.next { --side: 24px; }
@@ -142,7 +176,7 @@ button:active { transform: scale(.96); }
 .hint { margin-bottom: 0; }
 
 /* The open day */
-dialog { width: 100%; max-width: 32rem; max-height: 88dvh; margin: auto auto 0; padding: 1rem 1.1rem calc(1.5rem + env(safe-area-inset-bottom)); overflow-y: auto; color: var(--ink); background: var(--card); border: 0; border-radius: 28px 28px 0 0; }
+dialog { width: 100%; max-width: 32rem; max-height: 88dvh; margin: auto auto 0; padding: 1rem 1.1rem calc(1.5rem + env(safe-area-inset-bottom)); overflow: hidden auto; color: var(--ink); background: var(--card); border: 0; border-radius: 28px 28px 0 0; }
 dialog[open] { animation: rise .25s cubic-bezier(.2, .8, .3, 1); }
 dialog.closing { animation: sink .18s ease-in forwards; }
 @keyframes sink { to { transform: translateY(40%); opacity: 0; } }
@@ -150,7 +184,7 @@ dialog::backdrop { background: rgb(5 9 14 / .55); }
 @keyframes rise { from { transform: translateY(40%); opacity: 0; } }
 .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
 .head h2 { margin: 0; font-size: 1.35rem; }
-.head button { width: 48px; background: var(--sunk); border: 0; border-radius: 50%; }
+.head button { flex: none; width: 48px; background: var(--sunk); border: 0; border-radius: 50%; }
 .choices { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; padding: .3rem; background: var(--sunk); border-radius: 18px; }
 .choices button { flex: 1; min-height: 48px; padding: 0 .3rem; background: none; border: 0; border-radius: 14px; }
 .choices button[aria-pressed=true] { font-weight: 700; color: var(--card); background: var(--ink); }
@@ -158,23 +192,23 @@ dialog::backdrop { background: rgb(5 9 14 / .55); }
 .week button { flex: 1 0 22%; }
 /* Three in a row, or fewer when the phone's text is large. */
 .times { display: flex; flex-wrap: wrap; align-items: end; gap: 0 .5rem; }
-.times label { flex: 1 1 8.5em; min-width: 0; }
-.times label:last-child { flex: 1 1 5em; }
+.times label { flex: 1 1 12ch; min-width: 0; }
+.times label:last-child { flex: 1 1 7ch; }
 .rests { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--sunk); }
 .letter blockquote { margin: 0 0 1rem; padding: .75rem 1rem; white-space: pre-line; background: var(--sunk); border-radius: 16px; }
 .receipt { margin: .75rem 0; }
 dialog .receipt { padding: .5rem 1rem; background: var(--sunk); border-radius: 16px; }
-.receipt div { display: grid; grid-template-columns: 1fr auto 5.2rem; align-items: baseline; gap: .75rem; padding: .4rem 0; font-size: .92rem; }
+.receipt div { display: grid; grid-template-columns: 1fr auto 9ch; align-items: baseline; gap: .75rem; padding: .4rem 0; font-size: .92rem; }
 .receipt bdi:last-child { text-align: end; font-weight: 600; }
 .receipt .sum { grid-template-columns: 1fr auto; padding-top: .6rem; font-size: 1.05rem; font-weight: 700; border-top: 1px solid var(--edge); }
 
 /* Forms and lists */
 label { display: block; margin-bottom: .75rem; }
 input, select { display: block; width: 100%; min-height: 50px; margin-top: .25rem; padding: .3rem .7rem; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 14px; }
-::placeholder { color: var(--muted); opacity: .7; }
+::placeholder { color: var(--muted); opacity: .9; }
 .wage { display: flex; align-items: center; gap: .6rem; margin: .75rem 0 0; }
 .wage span { margin-inline-start: auto; font-size: 1.6rem; font-weight: 700; }
-.wage input { width: 8rem; margin: 0; font-size: 1.6rem; font-weight: 700; }
+.wage input { width: 8rem; min-width: 5.3ch; margin: 0; font-size: 1.6rem; font-weight: 700; }
 .hero .total { margin: 0; font-size: 2.4rem; font-weight: 800; line-height: 1.25; }
 .hero .short { color: var(--bad); }
 .verdict { font-weight: 700; }
@@ -205,7 +239,7 @@ td input { margin: 0; }
 dl { margin: 0; }
 dt { font-weight: 600; }
 dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
-.upload { position: relative; display: grid; place-items: center; min-height: 58px; margin: 1rem 0 0; font-weight: 700; color: var(--on-work); background: var(--work); border-radius: 18px; cursor: pointer; }
+.upload { position: relative; display: grid; place-items: center; min-height: 58px; margin: 1rem 0 0; padding: .25rem .75rem; text-align: center; font-weight: 700; color: var(--on-work); background: var(--work); border-radius: 18px; cursor: pointer; }
 .upload input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 .upload:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
 .upload.busy { opacity: .75; }
@@ -216,10 +250,12 @@ dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
 
 /* What was just saved, and the way back */
 .app:has(.held) .toast { opacity: 0; }
-.toast { position: fixed; z-index: 1; inset: auto .75rem calc(5rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .25rem; max-width: 30.5rem; margin: auto; padding: .35rem .5rem .35rem .35rem; padding-inline: 1rem .35rem; color: var(--card); background: var(--ink); border-radius: 18px; animation: arrive .2s; transition: opacity .15s; }
+.app:has(.toast) main { padding-bottom: calc(5rem + 5lh + env(safe-area-inset-bottom)); }
+.toast { position: fixed; z-index: 1; inset: auto .75rem calc(3.45rem + 1lh + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .25rem; max-width: 30.5rem; margin: auto; padding: .35rem .5rem .35rem .35rem; padding-inline: 1rem .35rem; color: var(--card); background: var(--ink); border-radius: 18px; animation: arrive .2s; transition: opacity .15s; }
 .toast p { flex: 1; margin: .4rem 0; font-size: .92rem; white-space: pre-line; }
+.toast :focus-visible { outline-color: currentColor; }
 .toast button { min-width: 48px; color: inherit; background: none; border: 0; }
-.toast button:not([aria-label]) { padding: 0 .75rem; font-weight: 700; color: light-dark(#ffb52e, #8a4b00); }
+.toast button:not([aria-label]) { padding: 0 .75rem; font-weight: 700; color: var(--undo); }
 
 nav { position: fixed; inset: auto 0 0; display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); background: var(--card); box-shadow: 0 -1px 0 color-mix(in srgb, var(--edge) 35%, transparent); }
 nav button { flex: 0 1 10rem; padding: .5rem 0; color: var(--muted); font-size: .8rem; background: none; border: 0; }
@@ -239,11 +275,54 @@ nav [aria-current] svg { stroke-width: 2.4; }
 
 #blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 3; padding: 1rem; color: #fff; background: #a3200c; }
 #blazor-error-ui a { color: inherit; }
-#blazor-error-ui .dismiss { cursor: pointer; }
+#blazor-error-ui .dismiss { min-width: 48px; background: none; border: 0; }
 
 /* A date field needs about 140px. */
 @media (max-width: 379px) {
-    dialog .pair { grid-template-columns: 1fr; }
+    dialog .pair { grid-template-columns: minmax(0, 1fr); }
+    .card { padding-inline: .75rem; }
+    .fix { gap: .5rem; }
+}
+
+/* A narrow phone, or large letters. */
+@container (width < 27ch) {
+    .receipt div:not(.sum) { grid-template-columns: 1fr auto; row-gap: 0; }
+    .receipt div:not(.sum) span { grid-column: 1 / -1; }
+    tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--sunk); }
+    th, td { border: 0; }
+    .calendar .running small { font-size: .6rem; letter-spacing: -.06em; }
+    td:nth-child(n) { width: auto; }
+    th:first-child { grid-column: 1 / -1; padding-bottom: 0; }
+}
+@container (width < 21ch) {
+    .dial .time { font-size: 1.7rem; }
+    .dial.working b, .dial.resting b { font-size: .8rem; }
+    .wage { flex-wrap: wrap; }
+    .calendar { column-gap: 2px; }
+    .calendar span { font-size: .55rem; }
+    .calendar small { font-size: .5rem; }
+    .calendar .running small { font-size: .48rem; }
+    .legend { display: grid; grid-template-columns: auto 1fr; }
+    .legend b:nth-child(n) { margin: 0; }
+    [type=datetime-local] { font-size: .8rem; }
+}
+@container (width < 18ch) {
+    .hello b { font-size: 35px; }
+    .chosen .hello b { font-size: 22px; }
+    .languages button { font-size: .95rem; }
+    .dial b { font-size: 1.25rem; }
+    .dial .time { font-size: 1.25rem; }
+    .dial .earned, .dial.resting span { font-size: .8rem; }
+    .dial.working b, .dial.resting b { font-size: .65rem; }
+    .calendar button { font-size: .8rem; }
+    .calendar small { font-size: .44rem; }
+    .calendar .running small { font-size: .4rem; }
+    .pair { grid-template-columns: minmax(0, 1fr); }
+    .receipt div { gap: 0 .4rem; font-size: .8rem; }
+    .receipt .sum { display: flex; flex-wrap: wrap; justify-content: space-between; }
+    [type=date], [type=month], select { font-size: .8rem; }
+    [type=datetime-local] { font-size: .65rem; }
+    nav button { font-size: .62rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 
