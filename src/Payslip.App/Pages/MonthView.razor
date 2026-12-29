@@ -108,7 +108,7 @@
             <div class="choices">
                 @foreach (var e in OnDay)
                 {
-                    <button type="button" aria-pressed="@Pressed(e == saved)" @onclick="() => Switch(e)"><bdi dir="ltr">@e.Start.ToString("HH:mm")–@e.End.ToString("HH:mm")</bdi></button>
+                    <button type="button" aria-pressed="@Pressed(e == saved)" @onclick="() => Switch(e)"><span>@S.T($"{e.Start:HH:mm} لـ {e.End:HH:mm}", $"{e.Start:HH:mm} to {e.End:HH:mm}")</span></button>
                 }
             </div>
         }

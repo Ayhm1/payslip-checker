@@ -144,7 +144,7 @@
         <ul>
             @foreach (var s in foundShifts)
             {
-                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <bdi dir="ltr">@s.Start.ToString("HH:mm")–@s.End.ToString("HH:mm")</bdi> <small>@S.T(s.BreakMinutes == 0 ? "بدون استراحة" : Arabic.Break(s.BreakMinutes), s.BreakMinutes == 0 ? "no break" : $"{s.BreakMinutes}-minute break")</small></li>
+                <li><b>@S.DayName(s.Start.DayOfWeek) <bdi>@s.Start.ToString("d/M")</bdi></b> <span>@S.T($"{s.Start:HH:mm} لـ {s.End:HH:mm}", $"{s.Start:HH:mm} to {s.End:HH:mm}")</span> <small>@S.T(s.BreakMinutes == 0 ? "بدون استراحة" : Arabic.Break(s.BreakMinutes), s.BreakMinutes == 0 ? "no break" : $"{s.BreakMinutes}-minute break")</small></li>
             }
         </ul>
         @if (unread.Count > 0)
