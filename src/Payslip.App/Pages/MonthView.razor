@@ -334,7 +334,7 @@
         saved = entry;
         openedDayOff = dayOff = entry?.IsDayOff == true;
         var from = entry ?? Latest(selected) ?? new Entry();
-        draft = new() { Date = selected, Start = from.Start, End = from.End, BreakMinutes = from.BreakMinutes };
+        draft = new() { Date = selected, Start = from.Start, End = from.End, BreakMinutes = entry is null && S.State is { PaidBreak: false, BreakLength: > 0 } ? S.State.UsualBreak(from.ToShift().End - from.ToShift().Start) : from.BreakMinutes };
         ShowDraft();
     }
 

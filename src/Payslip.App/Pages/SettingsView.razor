@@ -1,6 +1,7 @@
 @using System.Text.Json
 @inject Store S
 @inject IJSRuntime JS
+@implements IDisposable
 
 @{
     var st = S.State;
@@ -110,7 +111,17 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
         <button type="button" aria-pressed="@Pressed(st.PaidBreak == true)" @onclick="() => ChangeTerm(() => st.PaidBreak = true)">@S.T("آه", "Yes")</button>
         <button type="button" aria-pressed="@Pressed(st.PaidBreak == false)" @onclick="() => ChangeTerm(() => st.PaidBreak = false)">@S.T("لا، بتنخصم", "No, it is taken off")</button>
     </div>
-    <small>@(st.PaidBreak == true ? S.T("ولا وردية بتنخصم منها استراحة.", "No break is taken off any shift.") : S.T("بتنخصم الدقايق المكتوبة بكل يوم.", "The minutes written on each day are taken off."))</small>
+    @if (st.PaidBreak == false)
+    {
+        int others = st.OtherBreaks().Count();
+        <label>@S.T("كم دقيقة بتنخصم من كل وردية 6 ساعات أو أكتر؟", "Minutes taken off each shift of 6 hours or more")
+            <NumberBox Value="st.BreakLength" Max="AppState.LongestBreak" ValueChanged="v => ChangeTerm(() => st.BreakLength = (int)v)" step="1" inputmode="numeric" /></label>
+        @if (others > 0)
+        {
+            <button type="button" class="pill" @onclick="ChangeBreaks">@S.T($"حطها كمان على المسجل ({others})", $"Use it for saved shifts too ({others})")</button>
+        }
+    }
+    <small>@(st.PaidBreak == true ? S.T("ولا وردية بتنخصم منها استراحة.", "No break is taken off any shift.") : S.T("هاي للورديات الجديدة. كل يوم بتقدر تغيّره لحاله من التقويم.", "This is for new shifts. You can change any single day in the calendar."))</small>
 </fieldset>
 <label>@S.T("نقاط الضريبة (נקודות זיכוי)", "Tax credit points (נקודות זיכוי)")
     <NumberBox Value="st.CreditPoints" Max="50" ValueChanged="v => Set(() => st.CreditPoints = v)" step="0.25" />
@@ -162,6 +173,10 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     long asked;
     string? message;
 
+    // Undo changes the terms from outside this page.
+    protected override void OnInitialized() => S.Changed += StateHasChanged;
+    public void Dispose() => S.Changed -= StateHasChanged;
+
     protected override async Task OnInitializedAsync() => native = await JS.InvokeAsync<bool>("app.isNative");
 
     async Task AddWidget()
@@ -176,6 +191,15 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
 
     /// <summary>These terms count in every month, so a change that moves the pay of past months says so, with a way back.</summary>
     Task ChangeTerm(Action change) => Set(() => S.ChangeTerm(change));
+
+    Task ChangeBreaks() => Set(() =>
+    {
+        var was = S.Now();
+        var others = S.State.OtherBreaks().ToList();
+        // The snapshot keeps the old days, so these must be new ones.
+        S.State.Entries = S.State.Entries.Select(e => !others.Contains(e) ? e : new Entry { Date = e.Date, Start = e.Start, End = e.End, Planned = e.Planned, BreakMinutes = S.State.BreakLength }).ToList();
+        S.Say(S.T($"صارت الاستراحة {S.State.BreakLength} دقيقة على {Arabic.Shifts(others.Count)}.", $"Break set to {S.State.BreakLength} minutes. Shifts changed: {others.Count}."), was, "days");
+    });
 
     /// <summary>A raise stays after the one before it, or that older pay would be lost.</summary>
     Task MoveRaise(OldRate last, DateOnly month) => Set(() =>

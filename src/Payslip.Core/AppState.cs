@@ -84,6 +84,13 @@ public class AppState
     public decimal CreditPoints { get; set; } = 2.25m;
     /// <summary>A paid break is not taken off the hours. Null until the person says so, and then it is taken off.</summary>
     public bool? PaidBreak { get; set; }
+    /// <summary>The minutes taken off a shift of 6 hours or more when the break is not paid. Zero when it was not said.</summary>
+    public int BreakLength { get; set; }
+    public const int LongestBreak = 120;
+
+    /// <summary>Saved shifts from which something else is taken off than the break that was said.</summary>
+    public IEnumerable<Entry> OtherBreaks() => PaidBreak != false || BreakLength == 0 ? []
+        : Entries.Where(e => !e.IsDayOff && e.BreakMinutes != BreakLength && e.ToShift() is var s && s.End - s.Start >= TimeSpan.FromHours(6));
 
     /// <summary>The shift with the break that is really taken off.</summary>
     public Shift ToPay(Entry e) => PaidBreak == true ? e.ToShift() with { BreakMinutes = 0 } : e.ToShift();
@@ -142,6 +149,7 @@ public class AppState
 
     /// <summary>The break of the latest long shift, and none in a short one. A break too long for a 6-hour shift was one time only.</summary>
     public int UsualBreak(TimeSpan length) => PaidBreak == true || length < TimeSpan.FromHours(6) ? 0
+        : PaidBreak == false && BreakLength > 0 ? BreakLength
         : Entries.Where(e => !e.IsDayOff && e.BreakMinutes < 6 * 60 && e.ToShift() is var s && s.End - s.Start >= TimeSpan.FromHours(6)).MaxBy(e => e.Date)?.BreakMinutes ?? 30;
 
     /// <summary>A shift this long is more likely a clock that was left running.</summary>
@@ -244,7 +252,7 @@ public class AppState
     {
         DateTime?[] times = [WorkingSince, RestingSince, .. Entries.Select(e => e.Date.ToDateTime(default)), .. OldRates.Select(r => r.Before.ToDateTime(default)), .. Rests.SelectMany(r => new[] { r.From, r.To })];
         decimal[] amounts = [AgreedRate, CreditPoints, .. OldRates.Select(r => r.Rate), .. Slips.Values.SelectMany(s => (decimal[])[s.Rate, s.Gross, s.Net, s.IncomeTax, s.NationalInsurance, s.Health, s.Pension, .. s.Hours.Values])];
-        if (times.Any(t => t?.Year is < 2 or > 9000) || amounts.Any(a => Math.Abs(a) > 1_000_000_000) || !Enum.IsDefined(RestDay) || ShortDay is { } day && !Enum.IsDefined(day))
+        if (times.Any(t => t?.Year is < 2 or > 9000) || amounts.Any(a => Math.Abs(a) > 1_000_000_000) || BreakLength is < 0 or > LongestBreak || !Enum.IsDefined(RestDay) || ShortDay is { } day && !Enum.IsDefined(day))
             throw new ArgumentException("A date or an amount is impossible.");
     }
 

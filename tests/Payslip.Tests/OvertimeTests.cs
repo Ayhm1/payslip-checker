@@ -316,6 +316,9 @@ public class OvertimeTests
         state.PaidBreak = false;
         state.Entries.RemoveAt(1);
         Assert.Equal(570, Minutes());
+        // The said length is for new shifts of 6 hours or more. Saved ones are only pointed out.
+        state.BreakLength = 45;
+        Assert.Equal((570, 1, 45, 0), (Minutes(), state.OtherBreaks().Count(), state.UsualBreak(TimeSpan.FromHours(6)), state.UsualBreak(TimeSpan.FromHours(5))));
     }
 
     [Fact]

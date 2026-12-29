@@ -157,8 +157,8 @@
         </fieldset>
         @if (S.State.PaidBreak == false && foundShifts.Any(NoBreak))
         {
-            <label>@S.T("كم دقيقة بتنخصم من كل وردية فوق 6 ساعات؟", "Minutes taken off each shift over 6 hours")
-                <NumberBox Value="sheetBreak" Max="120" ValueChanged="v => sheetBreak = (int)v" step="1" inputmode="numeric" /></label>
+            <label>@S.T("كم دقيقة بتنخصم من كل وردية 6 ساعات أو أكتر؟", "Minutes taken off each shift of 6 hours or more")
+                <NumberBox Value="S.State.BreakLength" Max="AppState.LongestBreak" ValueChanged="v => Set(x => S.State.BreakLength = (int)x, v)" step="1" inputmode="numeric" /></label>
         }
         @if (unread.Count > 0)
         {
@@ -280,11 +280,8 @@
     DotNetObjectReference<PayslipView>? self;
     List<Shift> foundShifts = [];
     List<DateOnly> unread = [];
-    /// <summary>What is taken off a shift for which the sheet shows no break.</summary>
-    int sheetBreak;
-
-    static bool NoBreak(Shift s) => s.BreakMinutes == 0 && s.End - s.Start > TimeSpan.FromHours(6);
-    Shift WithBreak(Shift s) => S.State.PaidBreak == false && NoBreak(s) ? s with { BreakMinutes = sheetBreak } : s;
+    static bool NoBreak(Shift s) => s.BreakMinutes == 0 && s.End - s.Start >= TimeSpan.FromHours(6);
+    Shift WithBreak(Shift s) => S.State.PaidBreak == false && NoBreak(s) ? s with { BreakMinutes = S.State.BreakLength } : s;
 
     Task SetPaidBreak(bool paid)
     {
@@ -341,7 +338,6 @@
     {
         message = null;
         foundShifts = [];
-        sheetBreak = 0;
         progress = 0;
         StateHasChanged();
         self ??= DotNetObjectReference.Create(this);
