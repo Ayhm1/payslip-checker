@@ -2,5 +2,8 @@
 <!-- No internet permission on purpose: nothing the user enters can leave the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.VIBRATE" />
-  <application android:label="@string/app_name" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="false" />
+  <application android:label="@string/app_name" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="false">
+    <!-- The privacy policy says that nothing is sent, so the web view may not report its usage to Google either. -->
+    <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+  </application>
 </manifest>

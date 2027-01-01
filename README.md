@@ -46,3 +46,10 @@ Photos are read with two Tesseract models: Hebrew for the words, English for the
 digits in our samples. The samples were invented payslips. Real ones have not been tried, so check what was read.
 
 Rules, sources, assumptions and gaps are in [docs/rules.md](docs/rules.md).
+
+## Privacy and license
+
+What the app keeps and what it promises: [privacy policy and terms](https://ayhm1.github.io/payslip-checker/privacy.html), also inside the app.
+
+© 2026–2027 Ayhm1. You are welcome to read the code. Ask before you use it somewhere else. The libraries and the font keep their own
+[licenses](https://ayhm1.github.io/payslip-checker/licenses.html).

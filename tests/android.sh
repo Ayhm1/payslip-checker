@@ -85,6 +85,12 @@ tap '(?i:save)'; sleep 3; shot 14-saved
 size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
 echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
 
+# The privacy page is inside the app, and its links open in the phone's browser.
+tap 'سياسة الخصوصية'; find_text 'باختصار'; shot 14-privacy
+tap 'عنوان'; sleep 4; top=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity); echo "After the link: $top"; shot 14-privacy-link
+[[ "$top" != *$app* ]]
+open; find_text 'باختصار'; adb shell input keyevent BACK; find_text 'احفظ نسخة'
+
 # The widget in its other sizes, for the pictures: hold it, then pull an edge of its frame.
 pull() {
   read -r a b c d <<< "$(screen | grep -oP 'class="[^"]*AppWidgetHostView".*?bounds="\K[^"]+' | grep -v '\[0,0\]' | tail -1 | tr -c '0-9\n' ' ' | tr -s ' ')"

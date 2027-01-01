@@ -295,6 +295,13 @@ window.app = {
         sheet.dataset.open = '1';
         if (!sheet.open) sheet.showModal();
     },
+    /** Puts privacy.html or licenses.html in a sheet, in the app's language. With no internet, the sheet keeps saying so. */
+    async showPage(place, page, language) {
+        const html = await fetch(page).then(r => r.ok ? r.text() : '', () => '');
+        const articles = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('article')];
+        const article = articles.find(a => a.lang === language) ?? articles[0];
+        if (article) place.replaceChildren(article);
+    },
     async closeSheet(sheet) {
         delete sheet.dataset.open;
         sheet.classList.add('closing');

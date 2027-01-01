@@ -249,6 +249,14 @@ dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
 .found li { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--sunk); }
 .found ul + * { margin-top: 1rem; }
 
+/* The privacy page and the licenses, on the web and in a sheet. They are long, so the close button stays in sight. */
+dialog:has(article) .head { position: sticky; top: 0; background: var(--card); }
+article h2 { margin: 1.5rem 0 .25rem; }
+article ul { margin: 0; padding-inline-start: 1.1rem; }
+article li { margin-bottom: .5rem; }
+article a { color: inherit; }
+article pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; }
+
 /* What was just saved, and the way back */
 .app:has(.held) .toast { opacity: 0; }
 .app:has(.toast) main { padding-bottom: calc(5rem + 5lh + env(safe-area-inset-bottom)); }

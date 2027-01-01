@@ -1,0 +1,36 @@
+@inject Store S
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* privacy.html or licenses.html as a sheet. They are pages of their own because Google Play asks for a public address,
+   and the app shows the same text instead of a second copy that could say something else. *@
+<dialog @ref="sheet" tabindex="-1" aria-label="@title">
+    <div class="head">
+        <h2>@title</h2>
+        <button type="button" aria-label="@S.T("سكّر", "Close")" @onclick="Close">✕</button>
+    </div>
+    <div @ref="text">@S.T("هالصفحة بدها إنترنت. شبّك وجرّب كمان مرة.", "This page needs internet. Connect and try again.")</div>
+</dialog>
+
+@code {
+    ElementReference sheet, text;
+    DotNetObjectReference<Legal>? self;
+    string? title;
+
+    public Task OpenPrivacy() => Open("privacy.html", S.T("سياسة الخصوصية والشروط", "Privacy policy and terms"));
+    public Task OpenLicenses() => Open("licenses.html", S.T("رخص البرامج والخط", "Open-source licenses"));
+
+    async Task Open(string page, string name)
+    {
+        title = name;
+        StateHasChanged();
+        self ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("app.showPage", text, page, S.T("ar", "en"));
+        await JS.InvokeVoidAsync("app.openSheet", sheet, self);
+    }
+
+    [JSInvokable]
+    public async Task Close() => await JS.InvokeVoidAsync("app.closeSheet", sheet);
+
+    public void Dispose() => self?.Dispose();
+}

@@ -27,7 +27,8 @@ public static class PayslipComparer
         gross > 0 && gross - lines.Sum(l => l.PaidMoney) < paidRate / 2 ? []
             : lines.Where(l => l.OwedHours > .05m && l.PaidHours == 0).Select(l => l.Percent).ToList();
 
-    /// <summary>A message to payroll, in Hebrew, with every line that differs. Its sums add up to the total.</summary>
+    /// <summary>A message to payroll, in Hebrew, with every line that differs. Its sums add up to the total. It only asks to check:
+    /// with a law, a threat or a deadline in it, it would be a legal letter, and only lawyers may write those for others.</summary>
     public static string Letter(DateOnly month, IEnumerable<ComparisonLine> lines, decimal agreedRate, decimal paidRate)
     {
         var all = lines.ToList();
