@@ -515,6 +515,9 @@ public class Store(IJSRuntime js)
     public static string Money(decimal amount) => "₪" + amount.ToString("N2");
     public static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
 
+    /// <summary>The style class with the color of this percent, the same on the clock, in the receipts and in the payslip table.</summary>
+    public static string PayColor(int percent) => percent switch { 100 => "normal", 125 => "extra", _ => "high" };
+
     /// <summary>Says so when the month is not in the year of the deduction rates. Null when it is.</summary>
     public string? OtherTaxYear(int year) => year == TaxRules.Year ? null : TaxRules.KnowsIncomeTax(year)
         ? T($"ضريبة الدخل بـ{year} زي {TaxRules.Year}. التأمين والتقاعد لسا بأرقام {TaxRules.Year}، وممكن يفرقوا شوي.", $"Income tax in {year} is the same as in {TaxRules.Year}. Insurance and pension still use {TaxRules.Year} numbers and may differ a little.")

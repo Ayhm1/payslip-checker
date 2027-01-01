@@ -30,7 +30,7 @@
         <div role="status">
         @if (S.Notice is not null)
         {
-            <div class="toast">
+            <div class="toast @(S.Unsaved ? "failed" : "")">
                 <p>@S.Notice</p>
                 @if (S.Unsaved)
                 {

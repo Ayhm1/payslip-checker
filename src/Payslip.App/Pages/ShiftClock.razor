@@ -8,6 +8,7 @@
     var since = S.State.WorkingSince ?? S.State.RestingSince;
     bool working = S.State.WorkingSince is not null;
     string action = working ? S.T("خلّص شغل", "End my day") : S.T("بلش شغل","Start my day");
+    string restAction = since is null ? S.T("بلش عطلة", "Start my rest") : S.T("خلّص عطلة","End my rest");
 }
 <div class="clock">
     <button type="button" class="dial @(working ? "working" : since is null ? "" : "resting")" aria-label="@action" aria-describedby="dial-now" @onclick="Shift">
@@ -30,6 +31,11 @@
                 <span>@S.T("عطلة", "Resting")</span>
             }
         }
+        @if (!working)
+        {
+            @* Takes the place of the other words while the circle is held. *@
+            <b class="hold">@restAction</b>
+        }
         <b>@action</b>
     </button>
     @if (working)
@@ -39,7 +45,7 @@
         int taken = live?.Shift.BreakMinutes ?? 0;
         @if (part?.Percent > 100)
         {
-            <p>@S.T("هلأ ساعتك بتنحسب", "Now at") <b><bdi dir="ltr">@part.Percent%</bdi></b>: @S.PartReason(part)</p>
+            <p>@S.T("هلأ ساعتك بتنحسب", "Now at") <b class="pay @Store.PayColor(part.Percent)"><bdi dir="ltr">@part.Percent%</bdi></b>: @S.PartReason(part)</p>
         }
         @if (length > TimeSpan.FromHours(24))
         {
@@ -84,7 +90,7 @@
     }
     @if (!working)
     {
-        <button type="button" class="pill" @onclick="ToggleRest">@(since is null ? S.T("بلش عطلة", "Start my rest") : S.T("خلّص عطلة","End my rest"))</button>
+        <button type="button" class="pill" @onclick="ToggleRest">@restAction</button>
     }
 </div>
 
@@ -184,7 +190,7 @@
         {
             double length = Math.Min(part.Minutes / 7.2, 100 - from);
             if (length <= 0) yield break;
-            yield return (part.Percent switch { 100 => "normal", 125 => "extra", _ => "high" }, from, length);
+            yield return (Store.PayColor(part.Percent), from, length);
             from += length;
         }
     }

@@ -117,6 +117,10 @@
         <p><b>@S.T("هالشهر لسا ما خلص، وحسبنا بس اللي اشتغلته. متأكد إنها قسيمة هالشهر؟", "This month is not over, and only finished shifts are counted. Is this the right month?")</b></p>
     }
     <label class="upload @(progress is null ? "" : "busy")">
+        @if (progress is not null)
+        {
+            <progress max="100" value="@progress" aria-hidden="true"></progress>
+        }
         @(progress is null ? S.T("صوّر أو ارفع القسيمة أو ورقة الساعات", "Photo or PDF: payslip, hours sheet") : progress == 0 ? S.T("بجهّز...", "Getting ready...") : S.T($"بقرأ... \u200E{progress}%", $"Reading... {progress}%"))
         <input type="file" accept="image/*,application/pdf" disabled="@(progress is not null)" @ref="file" @onchange="ReadFile" />
     </label>
@@ -182,7 +186,7 @@
             var line = lines.FirstOrDefault(l => l.Percent == p);
             decimal gap = Math.Round((line?.OwedHours ?? 0) - slip.Hours[p], 2);
             <tr>
-                <th scope="row"><bdi dir="ltr">@p%</bdi><small>@S.RateMeaning(p)</small></th>
+                <th scope="row" class="pay @Store.PayColor(p)"><bdi dir="ltr">@p%</bdi><small>@S.RateMeaning(p)</small></th>
                 <td>@((line?.OwedHours ?? 0).ToString("0.0#"))</td>
                 <td>
                     <NumberBox aria-label="@S.T($"ساعات {p}% بالقسيمة", $"Payslip hours at {p}%")" Value="slip.Hours[p]" ValueChanged="v => Set(x => slip.Hours[p] = x, v)" />
@@ -204,7 +208,7 @@
     }
     else if (!overGross || missing >= 5)
     {
-        <p class="verdict @(matches ? "" : missing > 0 ? "error" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by")) <bdi dir="ltr">@(matches ? "" : Store.Money(Math.Abs(missing)))</bdi></p>
+        <p class="verdict @(matches ? "good" : missing > 0 ? "error" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by")) <bdi dir="ltr">@(matches ? "" : Store.Money(Math.Abs(missing)))</bdi></p>
     }
     @if (!matches && missing > 0)
     {
@@ -322,7 +326,7 @@
                     // Small gaps are normal: benefits and yearly corrections change the taxable sum.
                     decimal gap = actual - should;
                     bool far = Math.Abs(gap) > Math.Max(20, should * .1m);
-                    <small class="@(far && gap > 0 ? "error" : "")">@(!far ? S.T("منطقي", "Looks right") : gap > 0 ? S.T($"أعلى بـ {gap:N0}", $"{gap:N0} higher") : S.T($"أقل بـ {-gap:N0}", $"{-gap:N0} lower"))</small>
+                    <small class="@(!far ? "good" : gap > 0 ? "error" : "")">@(!far ? S.T("منطقي", "Looks right") : gap > 0 ? S.T($"أعلى بـ {gap:N0}", $"{gap:N0} higher") : S.T($"أقل بـ {-gap:N0}", $"{-gap:N0} lower"))</small>
                 }
             </td>
         </tr>;

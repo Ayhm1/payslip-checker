@@ -83,7 +83,7 @@
         <div class="receipt">
             @foreach (var g in worked.SelectMany(r => r.Parts).GroupBy(p => p.Percent).OrderBy(g => g.Key))
             {
-                <div><span>@S.RateMeaning(g.Key)</span><bdi dir="ltr">@Store.Clock(g.Sum(p => p.Minutes)) × @g.Key%</bdi><bdi dir="ltr">@Store.Money(g.Sum(p => p.Money(rate)))</bdi></div>
+                <div><span class="pay @Store.PayColor(g.Key)">@S.RateMeaning(g.Key)</span><bdi dir="ltr">@Store.Clock(g.Sum(p => p.Minutes)) × @g.Key%</bdi><bdi dir="ltr">@Store.Money(g.Sum(p => p.Money(rate)))</bdi></div>
             }
             <div class="sum"><span>@S.T("مجموع الشهر", "Month total")</span><bdi dir="ltr">@Store.Money(gross)</bdi></div>
         </div>
@@ -178,7 +178,7 @@
                     <p>@S.LimitReason(pay)</p>
                     @foreach (var p in pay.Parts)
                     {
-                        <div><span>@S.PartReason(p)</span><bdi dir="ltr">@Store.Clock(p.Minutes) × @p.Percent%</bdi><bdi dir="ltr">@Store.Money(p.Money(rate))</bdi></div>
+                        <div><span class="pay @Store.PayColor(p.Percent)">@S.PartReason(p)</span><bdi dir="ltr">@Store.Clock(p.Minutes) × @p.Percent%</bdi><bdi dir="ltr">@Store.Money(p.Money(rate))</bdi></div>
                     }
                     <div class="sum"><span>@(OnDay.Count > 1 ? S.T("مجموع الوردية", "Shift total") : S.T("مجموع اليوم", "Day total"))</span><bdi dir="ltr">@Store.Money(Pay(pay))</bdi></div>
                 </div>

@@ -1,7 +1,9 @@
 @font-face { font-family: Alexandria; src: url(../fonts/arabic.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
 @font-face { font-family: Alexandria; src: url(../fonts/latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
 
-/* Color has one job here: amber is work, violet is a night shift, teal is rest, coral is overtime. The rest is ink on paper. */
+/* Each color means one thing on every screen: amber is work and the main button, violet is a night shift, teal is rest, green is right,
+   red is wrong or deleted. An hour's pay goes from amber to orange (125%) to magenta (150% and up), darker at each step, so it reads
+   without the color too. The rest is ink on paper. ColorTests checks that all of it can be read. */
 /* Not light-dark(), which needs Chrome 123. A phone that does not update its web view would show no colors at all. */
 :root {
     color-scheme: light dark;
@@ -13,11 +15,21 @@
     --edge: #7d899a;
     --work: #ffb52e;
     --on-work: #1d1402;
-    --work-soft: #ffe7b8;
-    --night: #4b4fc4;
-    --rest: #0b7469;
-    --extra: #ef6f3c;
-    --bad: #c02a1b;
+    --work-soft: #ffe3a8;
+    --work-press: #f79a0a;
+    /* Amber as a thin line. The bright one cannot be seen on white. */
+    --work-line: #c46d00;
+    --night: #4a42e0;
+    --rest: #00756a;
+    --rest-soft: #c9f2ea;
+    --extra: #df510e;
+    --high: #b80d7a;
+    --good: #0b7a37;
+    --good-soft: #d2f5dc;
+    --bad: #cf1322;
+    --bad-soft: #ffe1dc;
+    /* Under a finger. A middle gray shows on white, on black and on every color. */
+    --press: rgb(125 137 154 / .28);
     --ring: #dfe4eb;
     --track: #dfe4eb;
     --on-night: #fff;
@@ -31,11 +43,17 @@
         --ink: #eef2f6;
         --muted: #9aa7b6;
         --edge: #66748a;
-        --work-soft: #4a3812;
-        --night: #7478ea;
-        --rest: #34c3b2;
-        --extra: #ff8d5c;
-        --bad: #ff8a7a;
+        --work-soft: #604000;
+        --work-line: #ffb52e;
+        --night: #7a7bff;
+        --rest: #2fd0bd;
+        --rest-soft: #0f3f3a;
+        --extra: #f68015;
+        --high: #f5279f;
+        --good: #3ddc84;
+        --good-soft: #113a24;
+        --bad: #ff6f66;
+        --bad-soft: #4a1c1f;
         --ring: #2b3543;
         --track: #222b37;
         --on-night: #0d1218;
@@ -65,7 +83,7 @@ button { min-height: 48px; font: inherit; color: inherit; cursor: pointer; -webk
 .main:disabled { color: var(--muted); background: var(--sunk); cursor: default; }
 .plain { min-width: 44px; margin-inline-end: 1.25rem; padding: 0; background: none; border: 0; text-decoration: underline; text-underline-offset: .3em; }
 
-button { transition: transform .12s; }
+button { transition: transform .12s, background-color .15s, border-color .15s, color .15s; }
 button:active { transform: scale(.96); }
 
 /* The first screen. The loading page has the same circle, so one grows out of the other. */
@@ -86,7 +104,7 @@ button:active { transform: scale(.96); }
 /* One working day going round: normal hours, then 125%, then 150%. */
 .hello .normal { --long: 67; stroke: var(--work); animation: fill .7s .1s both ease-in; }
 .hello .extra { --long: 17; --from: -67; stroke: var(--extra); animation: fill .25s .8s both linear; }
-.hello .high { --long: 16; --from: -84; stroke: var(--bad); animation: fill .3s 1.05s both ease-out; }
+.hello .high { --long: 16; --from: -84; stroke: var(--high); animation: fill .3s 1.05s both ease-out; }
 .hello .load { stroke: var(--work); stroke-dasharray: calc(var(--blazor-load-percentage, 0%) / 2) 100; }
 @keyframes fill { from { stroke-dasharray: 0 100; opacity: 0; } 1% { opacity: 1; } }
 .languages { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
@@ -127,7 +145,7 @@ button:active { transform: scale(.96); }
 .dial:not(.working, .resting) svg { display: none; }
 .dial .normal { stroke: var(--work); }
 .dial .extra { stroke: var(--extra); }
-.dial .high { stroke: var(--bad); }
+.dial .high { stroke: var(--high); }
 .dial .rest { stroke: var(--rest); }
 .pill { min-height: 48px; margin-top: .5rem; padding: 0 1.4rem; font-weight: 600; color: var(--rest); background: none; border: 2px solid currentColor; border-radius: 24px; }
 .pill + fieldset { margin-top: 1rem; }
@@ -154,12 +172,12 @@ button:active { transform: scale(.96); }
 .calendar .day, .legend .day { color: var(--on-work); background: var(--work); }
 .calendar .night, .legend .night { color: var(--on-night); background: var(--night); }
 .calendar .off { background: none; box-shadow: inset 0 0 0 2px var(--edge); }
-.calendar .running { background: var(--card); box-shadow: inset 0 0 0 3px var(--work); }
+.calendar .running { background: var(--work-soft); box-shadow: inset 0 0 0 3px var(--work); }
 .calendar .resting, .legend .resting { background-image: linear-gradient(var(--rest), var(--rest)); background-repeat: no-repeat; background-position: 50% calc(100% - 4px); background-size: 22px 4px; }
 .calendar .day.resting, .calendar .night.resting { background-image: linear-gradient(currentColor, currentColor); }
 .legend .resting { background-size: 100% 5px; background-position: bottom; }
 /* Not worked yet: only the outline of what it will be. */
-.calendar .ahead { color: var(--ink); background-color: transparent; box-shadow: inset 0 0 0 2px var(--work); }
+.calendar .ahead { color: var(--ink); background-color: transparent; box-shadow: inset 0 0 0 2px var(--work-line); }
 .calendar .ahead.night { box-shadow: inset 0 0 0 2px var(--night); }
 .calendar .today { outline: 2px solid var(--ink); outline-offset: 1px; }
 .calendar .today:focus-visible { outline-width: 5px; }
@@ -187,7 +205,7 @@ dialog::backdrop { background: rgb(5 9 14 / .55); }
 .head button { flex: none; width: 48px; background: var(--sunk); border: 0; border-radius: 50%; }
 .choices { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; padding: .3rem; background: var(--sunk); border-radius: 18px; }
 .choices button { flex: 1; min-height: 48px; padding: 0 .3rem; background: none; border: 0; border-radius: 14px; }
-.choices button[aria-pressed=true] { font-weight: 700; color: var(--card); background: var(--ink); }
+.choices button[aria-pressed=true] { font-weight: 700; }
 .week { flex-wrap: wrap; }
 .week button { flex: 1 0 22%; }
 /* Three in a row, or fewer when the phone's text is large. */
@@ -212,7 +230,7 @@ input, select { display: block; width: 100%; min-height: 50px; margin-top: .25re
 .hero .total { margin: 0; font-size: 2.4rem; font-weight: 800; line-height: 1.25; }
 .hero .short { color: var(--bad); }
 .verdict { font-weight: 700; }
-.hero .good { font-size: 1.6rem; color: var(--rest); }
+.hero .good { font-size: 1.6rem; }
 .hero .dark { width: 100%; margin-top: .75rem; font-weight: 700; color: var(--on-work); background: var(--work); border: 0; border-radius: 18px; }
 fieldset { margin: 0 0 .5rem; padding: 0; border: 0; }
 legend { padding: 0; margin-bottom: .3rem; }
@@ -242,7 +260,6 @@ dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
 .upload { position: relative; display: grid; place-items: center; min-height: 58px; margin: 1rem 0 0; padding: .25rem .75rem; text-align: center; font-weight: 700; color: var(--on-work); background: var(--work); border-radius: 18px; cursor: pointer; }
 .upload input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 .upload:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
-.upload.busy { opacity: .75; }
 .hero form { margin-top: 1rem; }
 .hero form button { width: 100%; font-weight: 700; color: var(--on-work); background: var(--work); border: 0; border-radius: 18px; }
 .found ul { list-style: none; margin: 0; padding: 0; }
@@ -277,6 +294,81 @@ nav [aria-current] svg { stroke-width: 2.4; }
 #blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 3; padding: 1rem; color: #fff; background: #a3200c; }
 #blazor-error-ui a { color: inherit; }
 #blazor-error-ui .dismiss { min-width: 48px; background: none; border: 0; }
+
+/* The dot in front of a pay has the color that the same hours have on the clock. */
+.pay::before { content: ""; display: inline-block; width: .65em; height: .65em; margin-inline-end: .45em; background: var(--work); border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--work-line); }
+.pay.extra::before { background: var(--extra); box-shadow: none; }
+.pay.high::before { background: var(--high); box-shadow: none; }
+.receipt .pay { position: relative; padding-inline-start: 1.1em; }
+.receipt .pay::before { position: absolute; top: .5em; inset-inline-start: 0; }
+
+/* What is pressed, held, busy or wrong. A press shows in color at once, because the finger hides that the button shrinks. */
+.upload, .file, summary { transition: background-color .15s; }
+:is(button, .upload, .file, summary):active { transition-duration: .05s; }
+@media (hover: hover) {
+    :is(.main, .languages button, .hero .dark, .hero form button, .upload, #install):hover:not(:disabled) { background-color: #ffbf48; }
+    :is(.month button, .head button, .choices button[aria-pressed=false], .toast button):hover { background-color: var(--press); }
+    .plain:hover { text-decoration-thickness: 3px; }
+}
+:is(.main, .languages button, .hero .dark, .hero form button, .upload, #install):active:not(:disabled) { background-color: var(--work-press); }
+:is(.month button, .head button, .choices button[aria-pressed=false], .toast button):active { background-color: var(--press); }
+.month button { border-radius: 50%; }
+.toast button { border-radius: 14px; }
+/* These have no edge of their own, so the color reaches a little further than the words. */
+:is(.plain, .rows > *, summary):active { background-color: var(--press); border-color: transparent; border-radius: 14px; box-shadow: -.6rem 0 var(--press), .6rem 0 var(--press); }
+.plain { text-decoration-color: var(--work-line); text-decoration-thickness: 2px; }
+.plain.error { text-decoration-color: currentColor; }
+.plain.error, .rows .error { --press: var(--bad-soft); }
+.pill:active { background-color: var(--rest-soft); }
+/* Only the clock's pill is about rest. */
+.card .pill { color: inherit; border-color: var(--work-line); }
+.card .pill:active { background-color: var(--work-soft); }
+
+/* On the clock: amber starts the work, also out of a rest. A hold is for the rest, so the circle turns teal when letting go will start or end it. */
+.dial { transition: transform .2s, background-color .25s, color .15s; }
+.dial.resting { background: var(--rest-soft); }
+.dial.resting b { color: var(--on-work); background: var(--work); }
+.dial:active::before { background: radial-gradient(circle at 50% 42%, var(--work), var(--work-press) 70%); }
+.dial:is(.working, .resting):active { background: var(--work-soft); }
+.dial.working.held { background: var(--card); }
+/* The teal grows from the middle. Fading it over the amber would pass through a muddy green. It leaves a moment after the amber. */
+.dial::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--rest); border-radius: 50%; transform: scale(0); transition: transform .25s .1s cubic-bezier(.2, .8, .3, 1); }
+.dial.held:not(.working) { color: var(--on-night); }
+.dial.held:not(.working)::after { transform: none; transition-delay: 0s; }
+.dial:not(.held) .hold, .dial.held .hold + b { display: none; }
+.dial.resting .hold { color: var(--rest); background: var(--on-night); }
+
+/* On the calendar: a held empty day takes the color it is about to get, and a saved day that is held alone is about to be deleted. */
+.calendar button { transition: transform .15s, background-color .2s, color .2s; }
+.calendar button:active:not(.held) { filter: brightness(.9); }
+.calendar .resting:not(.day, .night, .off, .running), .legend .resting { background-color: var(--rest-soft); }
+.calendar .held:not(.day, .night, .off, .running) { color: var(--on-work); background-color: var(--work); }
+.calendar :is(.day, .night, .off).held:not(.held ~ .held, :has(~ .held)) { color: var(--bad); text-decoration: line-through; background-color: var(--bad-soft); outline-color: var(--bad); }
+
+/* The payslip's answer colors its whole card. */
+.good { color: var(--good); }
+.hero { transition: background-color .25s; }
+.hero:has(.good) { background: var(--good-soft); }
+.hero:has(.short) { background: var(--bad-soft); }
+
+.toast.failed { color: var(--on-night); background: var(--bad); }
+.toast.failed button { color: inherit; }
+.rows .armed { color: var(--on-night); background: var(--bad); border-color: transparent; border-radius: 14px; box-shadow: -.6rem 0 var(--bad), .6rem 0 var(--bad); }
+/* The fields that the red words below them are about. */
+.times:has(~ p.error) input, :is(.rests div, .wage):has(~ [role=alert]) input, .hero:has(+ .card > p.error) input { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+
+/* The button fills up while a photo is read. */
+.upload.busy { isolation: isolate; }
+.upload progress { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; appearance: none; background: #cf9434; border: 0; border-radius: 18px; overflow: hidden; }
+.upload ::-webkit-progress-bar { background: none; }
+.upload ::-webkit-progress-value { background: var(--work); transition: inline-size .3s; }
+.upload ::-moz-progress-bar { background: var(--work); }
+
+nav svg { box-sizing: content-box; margin: -3px auto calc(.1rem - 3px); padding: 3px 15px; border-radius: 16px; transition: background-color .15s; }
+/* Chosen: the button in a row of choices, and the tab you are on. Paler than a main button, so it never looks like the next thing to press. */
+.choices button[aria-pressed=true], nav [aria-current] svg { background: var(--work-soft); box-shadow: inset 0 0 0 2px var(--work-line); }
+nav button:not([aria-current]):active svg { background: var(--press); }
+::selection { color: var(--on-work); background: var(--work); }
 
 /* A date field needs about 140px. */
 @media (max-width: 379px) {
