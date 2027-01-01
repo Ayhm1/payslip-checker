@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the web app, puts it inside the Android project and packs the APK.
 # Extra options go to the last step: -p:PhoneOnly=true leaves out the emulator and makes a smaller file.
+# For Google Play add -p:AndroidPackageFormat=aab.
 # Needs: dotnet workload install android, and the Android SDK (ANDROID_HOME).
 set -e
 cd "$(dirname "$0")"
@@ -13,4 +14,4 @@ cp -r out/site/wwwroot/. "$web"
 mv "$web/_framework" "$web/framework"
 find "$web" \( -name '*.br' -o -name '*.gz' -o -name 'service-worker*' \) -delete
 dotnet publish src/Payslip.Android -c Release -o out/apk "$@"
-ls -l out/apk/*.apk
+ls -l out/apk
