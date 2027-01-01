@@ -85,6 +85,13 @@ tap '(?i:save)'; sleep 3; shot 14-saved
 size=$(adb shell 'cat /sdcard/Download/payslip-*.json | wc -c'); echo "Backup file: $size bytes"; [ "$size" -gt 100 ]
 echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.permission.INTERNET' || true)"
 
+# The phone's dark theme, for the pictures.
+adb shell cmd uimode night yes; home; shot 14-dark
+widget rest; sleep 1; shot 14-dark-rest
+widget rest; widget shift; sleep 1; shot 14-dark-working
+open; find_text 'خلّص شغل'; shot 14-dark-app
+home; widget shift; adb shell cmd uimode night no
+
 # The widget in its other sizes, for the pictures: hold it, then pull an edge of its frame.
 pull() {
   read -r a b c d <<< "$(screen | grep -oP 'class="[^"]*AppWidgetHostView".*?bounds="\K[^"]+' | grep -v '\[0,0\]' | tail -1 | tr -c '0-9\n' ' ' | tr -s ' ')"
@@ -100,5 +107,8 @@ pull down 15-tall || true
 widget shift; sleep 2; shot 16-tall-working
 pull up 17-low || true
 pull side 18-small || true
+# The phone's own clock, which opens from a time field in the app's colors.
+open; sleep 2; adb shell input swipe 500 1800 500 900; sleep 2
+tap 'الثلاثاء 5,' && sleep 2 && tap 'لحد' && sleep 2 && shot 19-time-picker || true
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
 echo PASSED
