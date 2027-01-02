@@ -7,7 +7,7 @@
       android:orientation="vertical" android:gravity="center_vertical" android:paddingHorizontal="6dp">
     <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="3" android:ellipsize="end"
         android:textAlignment="viewStart" android:textColor="@color/muted" android:textSize="13sp" android:text="كاشف الراتب" />
-    <Chronometer android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false"
+    <Chronometer android:id="@+id/clock" android:fontFeatureSettings="tnum" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false"
         android:textAlignment="viewStart" android:textColor="@color/ink" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
     <TextView android:id="@+id/number" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false"
         android:textAlignment="viewStart" android:textColor="@color/ink" android:textSize="26sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />

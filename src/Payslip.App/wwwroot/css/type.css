@@ -1,0 +1,90 @@
+/* How large and how heavy text is, and how it moves. It comes after app.css and wins over the sizes there. */
+
+/* Each size is a quarter larger than the one before it, so two sizes never look like a mistake. */
+:root { --tiny: .8125rem; --small: .875rem; --title: 1.25rem; --large: 1.5625rem; --huge: 1.95rem; --giant: 2.44rem; --clock: 3.05rem; --word: 1.75rem; --pay: .75rem; }
+/* When the phone's letters are large, the big sizes grow less than the small ones, so the clock stays in its circle and a day's pay in its square. */
+@container (width < 28ch) { main > * { --huge: 1.7rem; --giant: 2.1rem; --clock: 2.5rem; --word: 1.6rem; } }
+@container (width < 23.3ch) { main > * { --tiny: .55rem; --title: 1.15rem; --large: 1.35rem; --huge: 1.5rem; --giant: 1.75rem; --clock: 2.05rem; --word: 1.4rem; --pay: .5rem; } }
+@container (width < 20ch) { nav > * { --tiny: .62rem; } main > * { --title: 1.1rem; --large: 1.2rem; --huge: 1.4rem; --giant: 1.45rem; --clock: 1.55rem; --word: 1.1rem; --pay: .44rem; } }
+
+body { font-weight: 430; line-height: 1.6; text-wrap: pretty; }
+[lang=en] { line-height: 1.5; }
+/* Light letters on a dark page look bolder than they are. */
+@media (prefers-color-scheme: dark) { body { font-weight: 400; } }
+
+small, .note, .hint, .legend, .clock p, .clock > .plain, .hours button, dd, .receipt div, .toast p { font-size: var(--small); }
+.calendar span, nav button, thead th { font-size: var(--tiny); }
+.calendar small { font-size: var(--pay); }
+
+/* HEXP opens the joins between Arabic letters, like the long line of a pen. A little of it is the voice of the titles. */
+h1, h2, .verdict, .dial b, .languages button { font-variation-settings: "HEXP" 20; }
+h1, h2, .verdict { width: fit-content; font-size: var(--title); font-weight: 700; line-height: 1.35; text-wrap: balance; }
+.head h2 { font-size: var(--large); }
+.hero .good { font-size: var(--huge); }
+.welcome h1 { width: auto; font-size: var(--giant); }
+.welcome h1 [lang=en] { font-size: var(--large); }
+.chosen h1 { font-size: var(--huge); }
+.dial b { font-size: var(--word); white-space: nowrap; }
+
+/* Numbers. What matters less, the seconds and the agorot, is smaller. */
+table, .receipt, .rolling { font-variant-numeric: tabular-nums; }
+main p bdi[dir=ltr] { font-weight: 600; }
+.hero .total bdi { font-weight: inherit; }
+.tail { font-size: .55em; }
+.drawn .colon { top: -.07em; }
+.dial .time { font-size: var(--clock); line-height: 1.1; letter-spacing: -.02em; }
+/* From 100 hours on. */
+.dial .time:has(i:nth-child(9)) { font-size: calc(var(--clock) * .86); }
+.dial .time .tail { font-weight: 500; opacity: .65; }
+.dial .earned { font-size: var(--title); line-height: 1.4; }
+.sums .total { font-size: var(--huge); }
+.sums .net { font-size: var(--title); }
+.hero .total { font-size: var(--giant); }
+.receipt .sum { font-size: 1.05rem; }
+/* The more an hour pays, the heavier its number. */
+tbody th bdi { font-weight: 500; }
+tr:nth-child(2) th bdi { font-weight: 575; }
+tr:nth-child(3) th bdi { font-weight: 650; }
+tr:nth-child(4) th bdi { font-weight: 725; }
+tr:nth-child(5) th bdi { font-weight: 800; }
+
+/* Text moves in four ways, and each of them says something. None of them is a wait: the tap has already counted. */
+
+/* What changed rolls: up when the number grew, down when it shrank. The old digit leaves and the new one comes in its place. */
+.rolling { --way: .7em; position: relative; display: inline-block; font-kerning: none; -webkit-text-fill-color: transparent; }
+.rolling.down { --way: -.7em; }
+.drawn { position: absolute; inset: 0; white-space: nowrap; -webkit-text-fill-color: currentColor; }
+.drawn i { position: relative; display: inline-block; font-style: normal; }
+.drawn i::after { content: attr(data-to); display: inline-block; }
+.drawn [data-from]::after { animation: come .36s .06s cubic-bezier(.2, .8, .3, 1) backwards; }
+.drawn [data-from]::before { content: attr(data-from); position: absolute; opacity: 0; animation: leave .16s ease-in; }
+/* The month rolls longer, so the eye gets there from the big button in time to see the day being added. */
+.sums .drawn [data-from]::after { animation-duration: .9s; }
+@keyframes leave { from { opacity: 1; } to { transform: translateY(calc(-1 * var(--way))); } }
+@keyframes come { from { transform: translateY(var(--way)); opacity: 0; } }
+
+/* The word on the button does not vanish when the clock starts. It moves to its new place, and the clock comes up where it was. */
+.turned.working b:last-child, .turned.resting b:last-child { animation: settle .35s cubic-bezier(.2, .8, .3, 1); }
+.turned:not(.working, .resting) b:last-child { animation: grow .35s cubic-bezier(.2, .8, .3, 1); }
+.turned .time { --way: .5em; animation: come .4s .06s cubic-bezier(.2, .8, .3, 1) backwards; }
+@keyframes settle { from { color: var(--on-work); background: none; transform: translateY(-2rem) scale(1.84); } }
+@keyframes grow { from { transform: translateY(2rem) scale(.54); } }
+
+/* What is new is written, from the side where reading starts. */
+h1, h2, .verdict { animation: write .4s cubic-bezier(.3, .6, .4, 1) backwards; }
+@keyframes write { from { clip-path: inset(-1em var(--right, -1em) -1em var(--left, 100%)); } to { clip-path: inset(-1em); } }
+[dir=ltr] { --left: -1em; --right: 100%; }
+/* The two greetings are written towards each other, and the Arabic one starts drawn out. */
+.welcome h1 span { width: fit-content; margin-inline: auto; animation: write .7s .1s cubic-bezier(.3, .6, .4, 1) backwards, gather 1s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
+@keyframes gather { from { font-variation-settings: "HEXP" 100; } }
+.welcome:not(.loading) > h1:not(.hello) { animation: none; }
+.chosen:not(.loading) > h1:not(.hello) { animation: write .5s cubic-bezier(.3, .6, .4, 1); }
+.app main:not(.welcome) { animation: none; }
+
+/* What is held gets longer, like a word that is drawn out: a long press is the rest. Latin letters have no joins to open, so they move apart. */
+.dial b { transition: font-variation-settings .2s, letter-spacing .2s; }
+.dial:is(:active, .held):not(.working) b { font-variation-settings: "HEXP" 60; transition-duration: .45s; }
+[lang=en] .dial:is(:active, .held):not(.working) b { letter-spacing: .08em; }
+
+/* What is chosen gets heavier. */
+nav button, .choices button { transition: transform .12s, background-color .15s, color .15s, font-weight .2s; }

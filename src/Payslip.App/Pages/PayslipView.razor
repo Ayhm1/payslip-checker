@@ -72,10 +72,10 @@
         }
         else
         {
-            <p class="verdict @(matches ? "good" : "")">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by"))</p>
+            <p class="verdict @(matches ? "good" : "")" @key="(matches, missing > 0)">@(matches ? S.T("القسيمة زابطة", "The payslip matches") : missing > 0 ? S.T("شكله ناقصك", "You may be short by") : S.T("القسيمة أعلى من حسابنا بـ", "The payslip is higher than our result by"))</p>
             @if (!matches)
             {
-                <p class="total @(missing > 0 ? "short" : "")"><bdi dir="ltr">@Store.Money(Math.Abs(missing))</bdi></p>
+                <p class="total @(missing > 0 ? "short" : "")"><bdi dir="ltr"><Rolling Text="@Store.Money(Math.Abs(missing))" Tail="3" /></bdi></p>
             }
         }
         @if (twice)

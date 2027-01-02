@@ -21,13 +21,14 @@
 
 <section class="card">
     <MonthPicker Month="S.Month" Moved="StateHasChanged" />
+    @* Another month is another number, so only a change within the month rolls. *@
     <div class="sums">
-        <p><bdi dir="ltr" class="total">₪@gross.ToString("N0")</bdi> <small>@S.T("قبل الضريبة", "before tax")</small></p>
+        <p><bdi dir="ltr" class="total"><Rolling @key="First" Text="@($"₪{gross:N0}")" /></bdi> <small>@S.T("قبل الضريبة", "before tax")</small></p>
         @if (gross > 0)
         {
-            <p><bdi dir="ltr" class="net">₪@((gross - pension - taken.IncomeTax - taken.NationalInsurance - taken.Health).ToString("N0"))</bdi> <small>@S.T("بالبنك تقريباً", "in the bank, roughly")</small></p>
+            <p><bdi dir="ltr" class="net"><Rolling @key="First" Text="@($"₪{gross - pension - taken.IncomeTax - taken.NationalInsurance - taken.Health:N0}")" /></bdi> <small>@S.T("بالبنك تقريباً", "in the bank, roughly")</small></p>
         }
-        <p><bdi dir="ltr" class="net">@Store.Clock(minutes)</bdi> <small>@S.T("ساعات", "hours")</small></p>
+        <p><bdi dir="ltr" class="net"><Rolling @key="First" Text="@Store.Clock(minutes)" /></bdi> <small>@S.T("ساعات", "hours")</small></p>
     </div>
     @if (gross > 0 && S.OtherTaxYear(First.Year) is { } otherYear)
     {
@@ -184,7 +185,7 @@
                     {
                         <div><span class="pay @Store.PayColor(p.Percent)">@S.PartReason(p)</span><bdi dir="ltr">@Store.Clock(p.Minutes) × @p.Percent%</bdi><bdi dir="ltr">@Store.Money(p.Money(rate))</bdi></div>
                     }
-                    <div class="sum"><span>@(OnDay.Any(e => e != saved && !e.IsDayOff) ? S.T("مجموع الوردية", "Shift total") : S.T("مجموع اليوم", "Day total"))</span><bdi dir="ltr">@Store.Money(Pay(pay))</bdi></div>
+                    <div class="sum"><span>@(OnDay.Any(e => e != saved && !e.IsDayOff) ? S.T("مجموع الوردية", "Shift total") : S.T("مجموع اليوم", "Day total"))</span><bdi dir="ltr"><Rolling Text="@Store.Money(Pay(pay))" /></bdi></div>
                 </div>
             }
             @if (dayOff || start is not null && end is not null && start != end)
