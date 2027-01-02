@@ -61,23 +61,26 @@ adb shell am force-stop $app; open; find_text 'خلّص عطلة'
 
 # A nine hour shift with the app closed and the phone restarted in between, using only the widget.
 root; adb shell settings put global auto_time 0
-# Later than now, because the clock must not run backwards.
-adb shell date 010507002027.10; widget shift; home; find_text 'الإضافي من 16:06'; shot 9-long-start
+# Later than now, because the clock must not run backwards, and in a month of its own, because the taps above may have saved a minute.
+first=$(date -d "$(date +%Y-%m-01) + 1 month" +%F)
+tuesday=$(date -d "$first + $(((9 - $(date -d "$first" +%u)) % 7)) days" +%F)
+set_clock() { adb shell date "$(date -d "$tuesday" +%m%d)$1$(date -d "$tuesday" +%Y).$2"; }
+set_clock 0700 10; widget shift; home; find_text 'الإضافي من 16:06'; shot 9-long-start
 adb shell am force-stop $app
 adb reboot; adb wait-for-device; adb shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15
 root
-adb shell settings put global auto_time 0; adb shell date 010516052027.40; sleep 2
+adb shell settings put global auto_time 0; set_clock 1605 40; sleep 2
 widget shift; adb shell wm dismiss-keyguard; home
 # The app is still closed, so the widget worked out this money by itself.
 find_text '₪446'; shot 10-long-end
 open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
 saved=$(adb shell cat /data/data/$app/files/state.json)
-echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
+echo "$saved" | grep -o "\"Date\":\"$tuesday\",\"Start\":\"07:00:00\",\"End\":\"16:05:00\""
 
 # Back closes the open day before it leaves the app.
 # The message can cover the calendar until it fades. The comma tells the day from the last shift line, which names it too.
-sleep 12
-adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 5,'; sleep 2; find_text 'اشتغلت'; shot 12-day
+sleep 12; cell="الثلاثاء $(date -d "$tuesday" +%-d),"
+adb shell input swipe 500 1800 500 900; sleep 2; tap "$cell"; sleep 2; find_text 'اشتغلت'; shot 12-day
 adb shell input keyevent BACK; sleep 2; find_text 'بلش شغل'
 adb shell input tap 150 2240; sleep 2; adb shell input swipe 500 1900 500 300; sleep 1; adb shell input swipe 500 1900 500 300; sleep 1
 tap 'احفظ نسخة'; sleep 3; shot 13-save-backup
@@ -109,6 +112,6 @@ pull up 17-low || true
 pull side 18-small || true
 # The phone's own clock, which opens from a time field in the app's colors.
 open; sleep 2; adb shell input swipe 500 1800 500 900; sleep 2
-tap 'الثلاثاء 5,' && sleep 2 && tap 'لحد' && sleep 2 && shot 19-time-picker || true
+tap "$cell" && sleep 2 && tap 'لحد' && sleep 2 && shot 19-time-picker || true
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
 echo PASSED
