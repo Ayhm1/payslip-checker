@@ -338,7 +338,7 @@ nav [aria-current] svg { stroke-width: 2.4; }
 .dial::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--rest); border-radius: 50%; transform: scale(0); transition: transform .25s .1s cubic-bezier(.2, .8, .3, 1); }
 .dial.held:not(.working) { color: var(--on-night); }
 .dial.held:not(.working)::after { transform: none; transition-delay: 0s; }
-.dial:not(.held) .hold, .dial.held .hold + b { display: none; }
+.dial:not(.held) .hold, .dial.working .hold, .dial.held:not(.working) .hold + b { display: none; }
 .dial.resting .hold { color: var(--rest); background: var(--on-night); }
 
 /* On the calendar: a held empty day takes the color it is about to get, and a saved day that is held alone is about to be deleted. */

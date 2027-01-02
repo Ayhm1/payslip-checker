@@ -31,11 +31,8 @@
                 <span>@S.T("عطلة", "Resting")</span>
             }
         }
-        @if (!working)
-        {
-            @* Takes the place of the other words while the circle is held. *@
-            <b class="hold">@restAction</b>
-        }
+        @* Takes the place of the other words while the circle is held. *@
+        <b class="hold">@restAction</b>
         <b>@action</b>
     </button>
     @if (working)
