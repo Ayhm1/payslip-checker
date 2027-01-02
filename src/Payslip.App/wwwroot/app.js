@@ -162,7 +162,9 @@ function drawFirstClock() {
     const [button, arc, time, rest, action, note] = ['.dial', 'circle + circle', '.time', 'span', 'b', 'p'].map(name => first.querySelector(name));
     const draw = () => {
         const since = working ?? resting, seconds = since ? Math.max(0, Math.floor((wallClock() - new Date(since.slice(0, 19) + 'Z')) / 1000)) : 0;
-        button.className = `dial ${working ? 'working' : resting ? 'resting' : ''}`;
+        // One by one, because a finger that holds the button has put a class of its own there.
+        button.classList.toggle('working', !!working);
+        button.classList.toggle('resting', !working && !!resting);
         // The colors of overtime come with .NET, which knows the rules.
         arc.setAttribute('class', working ? 'normal' : 'rest');
         arc.setAttribute('stroke-dasharray', `${Math.min(100, seconds / 36 / (working ? 12 : 36))} 100`);
@@ -456,3 +458,5 @@ try {
 } catch {
     // Damaged data, or a browser that blocks saving. Both are told later.
 }
+// Android shows its start picture until this is on the screen. In another font the button has another size.
+document.fonts.ready.then(() => window.Android?.drawn?.());
