@@ -372,6 +372,22 @@ public class OvertimeTests
     }
 
     [Fact]
+    public void ABackupMadeToFreezeTheAppIsRefusedOrQuick()
+    {
+        var state = new AppState();
+        for (int i = 0; i < 20_000; i++)
+        {
+            state.Entries.Add(new() { Date = new DateOnly(1960, 1, 1).AddDays(i) });
+            state.Rests.Add(new(new(2026, 12, 1), new DateTime(2026, 12, 2).AddSeconds(i)));
+        }
+        state.CheckLimits();
+        // Comparing every rest with every shift took minutes.
+        Assert.Equal(20_000, state.RealRests().Count());
+        state.Rests.Add(state.Rests[0]);
+        Assert.Throws<ArgumentException>(state.CheckLimits);
+    }
+
+    [Fact]
     public void Letter_NamesOnlyTheLinesThatDiffer()
     {
         var owed = OvertimeCalculator.Calculate([Net(Monday, 10)], SixDay);

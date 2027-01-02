@@ -206,8 +206,8 @@ function eraseTableLines(canvas) {
 
 async function photoToCanvas(file) {
     const photo = await createImageBitmap(file);
-    // Small text needs about 2000 pixels across; more only makes it slower.
-    const scale = Math.min(3, 2000 / Math.min(photo.width, photo.height));
+    // Small text needs about 2000 pixels across; more only makes it slower. Browsers refuse a canvas that is much longer than this.
+    const scale = Math.min(3, 2000 / Math.min(photo.width, photo.height), 20000 / Math.max(photo.width, photo.height));
     const canvas = Object.assign(document.createElement('canvas'), { width: photo.width * scale, height: photo.height * scale });
     const draw = canvas.getContext('2d');
     draw.filter = 'grayscale(1) contrast(1.3)';
@@ -223,12 +223,12 @@ async function readPdf(file, password, progress) {
     try {
         for (let n = 1; n <= Math.min(doc.numPages, 4); n++) {
             const page = await doc.getPage(n);
-            const items = (await page.getTextContent()).items.filter(i => i.str?.trim());
+            const items = (await page.getTextContent()).items.filter(i => i.str?.trim()).slice(0, 10000);
             if (items.length > 10) {
                 lines.push(...rows(items));
                 continue;
             }
-            const viewport = page.getViewport({ scale: 2.5 });
+            const { width, height } = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: Math.min(2.5, 5000 / Math.max(width, height)) });
             const canvas = Object.assign(document.createElement('canvas'), { width: viewport.width, height: viewport.height });
             await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
             lines.push(...await readImage(canvas, progress));
@@ -349,7 +349,9 @@ window.app = {
         const progress = p => dotnet.invokeMethodAsync('ReadProgress', Math.round(p * 100));
         const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         try {
-            return { lines: isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress) };
+            const lines = isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress);
+            // More than four full pages hold. Only a file made to freeze the app has more text, or longer lines.
+            return { lines: lines.join('\n').slice(0, 40000).split('\n').map(l => l.slice(0, 300)) };
         } catch (e) {
             console.info('Could not read the file:', e?.message);
             if (e?.name === 'PasswordException') return { problem: 'password' };

@@ -27,13 +27,13 @@ public static partial class PayslipReader
         var options = lines.Where(l => month is null || Months(l) is not { Count: > 0 } other || other.Contains(month.Value)).Select(l => DayOffPattern().Match(l) is { Success: true } off ? l[..off.Index] : l)
             // Two tables side by side come out as one line, so every "words, then numbers" part is read by itself first.
             .SelectMany(l => PartPattern().Split(l).Select(PayLines).Where(p => p.Count > 0).ToList() is { Count: > 0 } parts ? parts : [PayLines(l)])
-            .Where(l => l.Count > 0).ToList();
+            .Where(l => l.Count > 0).Take(100).ToList();
 
         // 1 x 120 = 120 is true of any sum, so it says nothing about the rate.
         var telling = options.Select(l => l.Where(p => p.Percent is not null || Math.Abs(p.Hours) != 1).ToList()).ToList();
         // The base rate is the number that explains the most lines. On a tie, the one closest to the agreed rate.
-        decimal? rate = telling.SelectMany(l => l).Select(p => p.Rate).Append(agreedRate).Distinct()
-            .Where(r => r is >= 20 and <= 500)
+        decimal? rate = telling.SelectMany(l => l).Select(p => p.Rate).Prepend(agreedRate).Distinct()
+            .Where(r => r is >= 20 and <= 500).Take(200)
             .Select(r => (Rate: r, Lines: telling.Count(l => l.Any(p => Match(p, r) is not null))))
             .Where(r => r.Lines > 0)
             .OrderByDescending(r => r.Lines).ThenBy(r => Math.Abs(r.Rate - agreedRate))
@@ -90,6 +90,8 @@ public static partial class PayslipReader
         int? percent = percentText.Success ? int.Parse(percentText.Groups["n"].Value, CultureInfo.InvariantCulture) : null;
         var numbers = Numbers(PercentPattern().Replace(line, " "));
         var found = new List<PayLine>();
+        // No payslip has so many in one line, and trying every three of them would freeze the app.
+        if (numbers.Count > 24) return found;
         for (int h = 0; h < numbers.Count; h++)
             for (int r = 0; r < numbers.Count; r++)
                 for (int a = 0; a < numbers.Count; a++)
@@ -162,7 +164,8 @@ public static partial class PayslipReader
     private static partial Regex PercentPattern();
 
     // A paid holiday. Work on a holiday has a percent on its line and still counts.
-    [GeneratedRegex(@"(?<!\S)(?:[א-ת.]+ )*?[א-ת]*(?:חופש|מחלה|הבראה|נסיעות|מילואים|החזר|הפרש(?!ה|ו)|(?<![א-ת])חגי?ם?(?![א-ת])(?!.*%)(?<!%.*))")]
+    // Starts only at the first of several words, because trying each of them takes minutes on a line made for that.
+    [GeneratedRegex(@"(?<!\S)(?<!(?<!\S)[א-ת.]+ )(?:[א-ת.]+ )*?[א-ת]*(?:חופש|מחלה|הבראה|נסיעות|מילואים|החזר|הפרש(?!ה|ו)|(?<![א-ת])חגי?ם?(?![א-ת])(?!.*%)(?<!%.*))")]
     private static partial Regex DayOffPattern();
 
     [GeneratedRegex(@"(?<=\d-?) (?=[א-ת])")]
@@ -198,7 +201,7 @@ public static partial class PayslipReader
     private static partial Regex AnyPercent();
 
     // A date, a time and a number with too many digits are not money. A minus can stand on either side.
-    [GeneratedRegex(@"(?<![\d.,/:])(?<!\d-)(?:(?<=(?:^| )-)(?<minus>))?(?<n>(?:\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{1,4})?)(?![.,]?\d|[/:]|-\d)(?:(?<minus>-)(?=\s|$))?")]
+    [GeneratedRegex(@"(?<![\d.,/:])(?<!\d-)(?:(?<=(?:^| )-)(?<minus>))?(?<n>(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6})(?:\.\d{1,4})?)(?![.,]?\d|[/:]|-\d)(?:(?<minus>-)(?=\s|$))?")]
     private static partial Regex NumberPattern();
 
     [GeneratedRegex(@"(?:(?<![\d/.])(?<m>0?[1-9]|1[0-2])[/.]|(?<name>ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)[ ,-]*)(?<y>20\d\d)(?!\d)")]

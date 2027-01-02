@@ -484,11 +484,13 @@ public class Store(IJSRuntime js)
         var loaded = JsonSerializer.Deserialize<AppState>(json) ?? throw new JsonException();
         if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null) throw new JsonException();
         if (loaded.Entries.Contains(null!) || loaded.Rests.Contains(null!) || loaded.OldRates.Contains(null!)) throw new JsonException();
+        // Before the checks, so an old payslip goes through them too.
+        loaded.MoveOldPayslip();
         foreach (string key in loaded.Slips.Keys.ToList())
         {
             var slip = loaded.Slips[key] ??= new Slip();
-            slip.Hours ??= [];
-            foreach (int percent in AppState.Percents) slip.Hours.TryAdd(percent, 0);
+            // The pages need every percent, and nothing else.
+            slip.Hours = AppState.Percents.ToDictionary(p => p, p => slip.Hours?.GetValueOrDefault(p) ?? 0);
         }
         loaded.CheckLimits();
         loaded.AgreedRate = Math.Clamp(loaded.AgreedRate, 0, AppState.HighestRate);
@@ -496,7 +498,6 @@ public class Store(IJSRuntime js)
         if (loaded.WorkingSince is { } work) loaded.WorkingSince = WallClock(work);
         if (loaded.RestingSince is { } resting) loaded.RestingSince = WallClock(resting);
         loaded.Rests = loaded.Rests.Select(r => new Rest(WallClock(r.From), WallClock(r.To))).ToList();
-        loaded.MoveOldPayslip();
         loaded.Validate();
         State = loaded;
         ForgetUndo();
