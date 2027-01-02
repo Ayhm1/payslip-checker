@@ -346,6 +346,7 @@ window.app = {
     // A message behind the open day was not read yet, and one under a finger is about to be undone.
     messageWaits: () => !!document.querySelector('dialog[open], .toast:active'),
     addWidget: () => window.Android.addWidget(),
+    noWidget: () => window.Android?.hasWidget?.() === false,
     // Taps that are not saved yet: on the widget, or on the big button before .NET was ready.
     widgetTaps: () => (window.Android?.taps() ?? localStorage.getItem('payslip-taps') ?? '').split('\n').filter(Boolean),
     widgetTapSaved: () => window.Android ? window.Android.tapSaved() : localStorage.setItem('payslip-taps', app.widgetTaps().slice(1).join('\n')),

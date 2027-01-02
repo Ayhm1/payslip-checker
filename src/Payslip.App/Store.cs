@@ -69,13 +69,13 @@ public class Store(IJSRuntime js)
     }
 
     /// <summary>Everything a change can touch, as it was before the change. A restore or a wipe replaces State itself.</summary>
-    public record Snapshot(AppState State, List<Entry> Entries, List<Rest> Rests, DateTime? WorkingSince, DateTime? RestingSince);
+    public record Snapshot(AppState State, List<Entry> Entries, List<Rest> Rests, HashSet<DateOnly> FreeDays, DateOnly? PayslipLater, DateTime? WorkingSince, DateTime? RestingSince);
 
     /// <summary>What Undo goes back to, and the screen that made the change. Only the last change can be undone.</summary>
     Snapshot? before;
     public string? UndoFrom { get; private set; }
 
-    public Snapshot Now() => new(State, State.Entries.ToList(), State.Rests.ToList(), State.WorkingSince, State.RestingSince);
+    public Snapshot Now() => new(State, State.Entries.ToList(), State.Rests.ToList(), State.FreeDays.ToHashSet(), State.PayslipLater, State.WorkingSince, State.RestingSince);
 
     public void AllowUndo(Snapshot snapshot, string from) => (before, UndoFrom) = (snapshot, from);
 
@@ -105,12 +105,36 @@ public class Store(IJSRuntime js)
             State.Entries = was.Entries;
             return T("ما تسجل إشي. في يوم عليه وردية بنفس الوقت، أو الاستراحة أطول من الوردية. غيّر الساعات.", "One of the days overlaps a saved shift, or the break is longer than the shift. Nothing was added.");
         }
-        string what = pattern.IsDayOff ? T("إجازة مدفوعة", "paid day off") : T($"من {pattern.Start:HH:mm} لـ {pattern.End:HH:mm}", $"{pattern.Start:HH:mm} to {pattern.End:HH:mm}");
-        Say(added.Count == 1 ? T($"تسجل {DayName(added[0].Date.DayOfWeek)} {added[0].Date:d/M}: {what}.", $"Saved {DayName(added[0].Date.DayOfWeek)} {added[0].Date:d/M}: {what}.")
+        Say(added.Count == 1 ? SavedDay(added[0])
             : pattern.IsDayOff ? T($"تسجلت إجازة مدفوعة على {Arabic.Days(added.Count)}.", $"{added.Count} paid days off added.")
-            : T($"تسجلت {Arabic.Shifts(added.Count)}، {what}.", $"{added.Count} shifts added, {what}."), was, "days");
+            : T($"تسجلت {Arabic.Shifts(added.Count)}، من {pattern.Start:HH:mm} لـ {pattern.End:HH:mm}.", $"{added.Count} shifts added, {pattern.Start:HH:mm} to {pattern.End:HH:mm}."), was, "days");
         return null;
     }
+
+    /// <summary>The message about a day that was just saved.</summary>
+    public string SavedDay(Entry e)
+    {
+        string money = e.IsDayOff ? "" : Worth(e.ToShift().Start);
+        string what = e.IsDayOff ? T("إجازة مدفوعة", "paid day off") : T($"من {e.Start:HH:mm} لـ {e.End:HH:mm}", $"{e.Start:HH:mm} to {e.End:HH:mm}") + (money == "" ? "" : T("، ", ", ") + money);
+        return T($"تسجل {DayName(e.Date.DayOfWeek)} {e.Date:d/M}: {what}.", $"Saved {DayName(e.Date.DayOfWeek)} {e.Date:d/M}: {what}.");
+    }
+
+    /// <summary>The pay of the saved shift that started then. Empty while the hourly pay is not known.</summary>
+    public string Worth(DateTime start) => Pay(ResultFor(DateOnly.FromDateTime(start)).Single(p => p.Shift.Start == start)) is > 0 and var pay ? $"\u2066{Money(pay)}\u2069" : "";
+
+    long tapped = -1000;
+
+    /// <summary>True for the second half of a double tap, which would undo what the first one did, or answer the next question.</summary>
+    public bool TooSoon()
+    {
+        long now = Environment.TickCount64, last = tapped;
+        tapped = now;
+        return now - last < 700;
+    }
+
+    /// <summary>Asks the phone to put the widget on the home screen. Returns how to do it by hand when it cannot, or null.</summary>
+    public async Task<string?> AddWidget() => await js.InvokeAsync<bool>("app.addWidget") ? null
+        : T("امسك مكان فاضي بالشاشة الرئيسية، اختار «الأدوات» (Widgets)، وبعدها «كاشف الراتب».", "Press and hold an empty spot on the home screen, choose Widgets, then كاشف الراتب.");
 
     public Task Undo()
     {
@@ -121,8 +145,8 @@ public class Store(IJSRuntime js)
 
     void GoBack(Snapshot was)
     {
-        (State, var entries, var rests, var working, var resting) = was;
-        (State.Entries, State.Rests, State.WorkingSince, State.RestingSince) = (entries, rests, working, resting);
+        (State, var entries, var rests, var free, var later, var working, var resting) = was;
+        (State.Entries, State.Rests, State.FreeDays, State.PayslipLater, State.WorkingSince, State.RestingSince) = (entries, rests, free, later, working, resting);
         priced.Clear();
     }
 
@@ -147,6 +171,9 @@ public class Store(IJSRuntime js)
 
     /// <summary>Raised when something outside the current screen must redraw, such as the language.</summary>
     public event Action? Changed;
+
+    /// <summary>For when only time has passed.</summary>
+    public void Refresh() => Changed?.Invoke();
 
     public string T(string arabic, string english) => State.English ? english : arabic;
 
@@ -247,8 +274,7 @@ public class Store(IJSRuntime js)
             try
             {
                 await Save();
-                decimal pay = Pay(ResultFor(entry.Date).Single(p => p.Shift.Start == start));
-                string saved = T($"تسجلت وردية {day}", $"{day} shift saved") + (pay > 0 ? $": \u2066{Money(pay)}\u2069" : "") + "\n";
+                string money = Worth(start), saved = T($"تسجلت وردية {day}", $"{day} shift saved") + (money == "" ? "" : ": " + money) + "\n";
                 bool tooLong = length > AppState.LongShift;
                 saved += tooLong ? T("نسيت العدّاد شغال؟ عدّل وقت النهاية من التقويم.", "Forgot the clock? Change the end in the calendar.")
                     : times + (pause > 0 ? T($"، {Arabic.Break(pause)}", $", {pause}-minute break") : "");
@@ -482,7 +508,7 @@ public class Store(IJSRuntime js)
     void Use(string json)
     {
         var loaded = JsonSerializer.Deserialize(json, StateJson.Default.AppState) ?? throw new JsonException();
-        if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null) throw new JsonException();
+        if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null || loaded.FreeDays is null) throw new JsonException();
         if (loaded.Entries.Contains(null!) || loaded.Rests.Contains(null!) || loaded.OldRates.Contains(null!)) throw new JsonException();
         foreach (string key in loaded.Slips.Keys.ToList())
         {

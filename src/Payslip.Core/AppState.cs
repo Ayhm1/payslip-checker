@@ -43,6 +43,9 @@ public class Slip
     public decimal NationalInsurance { get; set; }
     public decimal Health { get; set; }
     public decimal Pension { get; set; }
+
+    [JsonIgnore]
+    public bool Filled => Gross > 0 || Hours.Values.Any(h => h > 0);
 }
 
 /// <summary>Everything the app remembers. Saved only on this phone.</summary>
@@ -76,6 +79,8 @@ public class AppState
 
     public bool SixDayWeek { get; set; }
     public DayOfWeek RestDay { get; set; } = DayOfWeek.Saturday;
+    /// <summary>In a 5-day week the second free day is the one next to the rest day: Friday, or Saturday.</summary>
+    public bool IsWorkday(DayOfWeek day) => day != RestDay && (SixDayWeek || day != (RestDay == DayOfWeek.Saturday ? DayOfWeek.Friday : DayOfWeek.Saturday));
     public TimeOnly RestStart { get; set; } = new(16, 0);
     /// <summary>When the paid rest ends, in minutes from midnight before RestDay. Null means 36 hours after it starts.</summary>
     public int? RestEnd { get; set; }
@@ -104,6 +109,13 @@ public class AppState
     [JsonRequired]
     public List<Entry> Entries { get; set; } = [];
     public Dictionary<string, Slip> Slips { get; set; } = [];
+
+    /// <summary>Empty days that the person said they did not work, so they are not asked about again.</summary>
+    public HashSet<DateOnly> FreeDays { get; set; } = [];
+    /// <summary>The payslip of last month is not asked about before this day.</summary>
+    public DateOnly? PayslipLater { get; set; }
+    /// <summary>The widget is offered once.</summary>
+    public bool WidgetOffered { get; set; }
 
     // The first version saved a single payslip in these three.
     public DateOnly Month { get; set; }
@@ -202,6 +214,64 @@ public class AppState
         // Many minutes at once: the shift just became a night shift. Someone who leaves a minute earlier has none.
         return start.AddMinutes(OvertimeIn(low) == 1 ? low - 1 : low);
     }
+
+    /// <summary>The shift whose hours are the best guess for this day: the last one before it, or else the first one after it.</summary>
+    public Entry? Latest(DateOnly date)
+    {
+        var shifts = Entries.Where(e => !e.IsDayOff).ToList();
+        return shifts.Where(e => e.Date <= date).MaxBy(e => e.Date) ?? shifts.MinBy(e => e.Date);
+    }
+
+    /// <summary>Shifts that start within two hours of each other, on any day, are the same kind: morning, evening or night.</summary>
+    public static bool SameKind(TimeOnly a, TimeOnly b) => (a - b).TotalHours is <= 2 or >= 22;
+
+    /// <summary>The nearest shift of each kind, up to three, in the two months around this day. The nearest is first.</summary>
+    public List<Entry> Kinds(DateOnly date)
+    {
+        int Far(Entry e) => Math.Abs(e.Date.DayNumber - date.DayNumber);
+        var kinds = new List<Entry>();
+        foreach (var e in Entries.Where(e => !e.IsDayOff && Far(e) <= 60).OrderBy(Far))
+            if (kinds.Count < 3 && !kinds.Exists(k => SameKind(k.Start, e.Start))) kinds.Add(e);
+        return kinds;
+    }
+
+    /// <summary>Days of the last two weeks that are usually worked and have nothing saved, the oldest first. None for someone whose weeks
+    /// differ too much to guess from: a wrong question every few days is worse than a missing one.</summary>
+    public List<DateOnly> ForgottenDays(DateTime now)
+    {
+        if (Entries.Count == 0) return [];
+        var saved = Entries.Select(e => e.Date).ToHashSet();
+        if (WorkingSince is { } running) saved.Add(DateOnly.FromDateTime(running));
+        DateOnly first = Entries.Min(e => e.Date), today = DateOnly.FromDateTime(now);
+        // A week with nothing in it was a vacation, and says nothing about the other weeks.
+        var weeks = saved.Select(OvertimeCalculator.WeekStart).ToHashSet();
+        bool Known(DateOnly day) => first <= day && weeks.Contains(OvertimeCalculator.WeekStart(day));
+        // Saved in two thirds of the last four weeks, on the same day of the week. Until two weeks are known, the terms say which days are work.
+        bool Usual(DateOnly day)
+        {
+            var before = Enumerable.Range(1, 8).Select(w => day.AddDays(-7 * w)).Where(Known).Take(4).ToList();
+            return before.Count < 2 ? IsWorkday(day.DayOfWeek) : before.Count(saved.Contains) * 3 >= before.Count * 2;
+        }
+        // Over by now with the hours of the shift before it, and not in a rest that was saved.
+        bool Missing(DateOnly day) => !saved.Contains(day) && !FreeDays.Contains(day) && Latest(day) is { } last
+            && new Entry { Date = day, Start = last.Start, End = last.End }.ToShift() is var shift && shift.End <= now
+            && !(RestingSince <= shift.Start) && !Rests.Any(r => r.From <= shift.Start && shift.Start < r.To);
+
+        var usual = Enumerable.Range(1, 56).Select(n => today.AddDays(-n)).Where(d => first <= d && Usual(d)).ToList();
+        int right = usual.Count(saved.Contains), wrong = usual.Count(d => Known(d) && !saved.Contains(d) && FreeDays.Contains(d));
+        return right < 4 * wrong ? [] : usual.Where(d => d >= today.AddDays(-14) && Missing(d)).Reverse().ToList();
+    }
+
+    /// <summary>Last month, until its payslip is entered. Only when shifts were already saved in its first week, so that its sum is for the whole month.</summary>
+    public DateOnly? PayslipDue(DateOnly today)
+    {
+        var month = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+        return today >= (PayslipLater ?? today) && Slips.GetValueOrDefault(month.ToString("yyyy-MM")) is not { Filled: true }
+            && Entries.Any(e => e.Date < month.AddDays(7)) && Entries.Any(e => !e.IsDayOff && month <= e.Date && e.Date < month.AddMonths(1)) ? month : null;
+    }
+
+    /// <summary>The payslip did not come yet. Usually it has to by the 9th, see docs/rules.md, so that is when to ask again. After it, not again this month.</summary>
+    public void PayslipNotYet(DateOnly today) => PayslipLater = today.Day < 10 ? new(today.Year, today.Month, 10) : new DateOnly(today.Year, today.Month, 1).AddMonths(1);
 
     /// <summary>Counts the shifts that were tapped on the widget and not saved by the app yet. Tells what the last tap did.</summary>
     public Tapped AddTaps(IEnumerable<DateTime> shiftTaps)

@@ -311,6 +311,9 @@ public class MainActivity : Activity
         [JavascriptInterface, Export("share")]
         public void Share(string text) => app.RunOnUiThread(() => app.StartActivity(Intent.CreateChooser(new Intent(Intent.ActionSend).SetType("text/plain")!.PutExtra(Intent.ExtraText, text)!, (string?)null)));
 
+        [JavascriptInterface, Export("hasWidget")]
+        public bool HasWidget() => AppWidgetManager.GetInstance(app)!.GetAppWidgetIds(Widget.Component(app)) is { Length: > 0 };
+
         [JavascriptInterface, Export("addWidget")]
         public bool AddWidget()
         {

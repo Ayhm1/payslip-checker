@@ -42,11 +42,7 @@
     HashSet<DayOfWeek> days = [];
     string? error;
 
-    protected override void OnInitialized() =>
-        days = Enum.GetValues<DayOfWeek>().Where(d => d != S.State.RestDay && (S.State.SixDayWeek || d != Eve)).ToHashSet();
-
-    // In a 5-day week the second free day is the one next to the rest day: Friday, or Saturday.
-    DayOfWeek Eve => S.State.RestDay == DayOfWeek.Saturday ? DayOfWeek.Friday : DayOfWeek.Saturday;
+    protected override void OnInitialized() => days = Enum.GetValues<DayOfWeek>().Where(S.State.IsWorkday).ToHashSet();
 
     protected override void OnParametersSet()
     {

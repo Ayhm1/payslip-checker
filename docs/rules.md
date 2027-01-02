@@ -14,6 +14,7 @@ Private sector only. Source: Kol Zchut guides, read on 22 December 2026. They ar
 | Weekly rest | 36 hours, +50%, so 150 / 175 / 200% | [Weekly rest][D] |
 | Paid day off | counts toward the weekly base | [C] |
 | Minimum wage, adults | 35.40 an hour since April 2026. Under 18 it is lower, and the app only says so | [Minimum wage][F], [National Insurance][O] |
+| Payslip | by the 9th day after the pay is due, so by the 9th when a month is paid at its end. An agreement can set another day for hourly workers, so the app says "usually" | [Payslip](https://www.kolzchut.org.il/he/תלוש_שכר), [Pay day](https://www.kolzchut.org.il/he/מועד_תשלום_השכר), read on 2 January 2027 |
 
 Tests named `KolZchut_*` copy the inputs and results of worked examples on these pages.
 

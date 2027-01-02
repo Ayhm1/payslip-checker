@@ -21,7 +21,7 @@
             }
             @switch (tab)
             {
-                case 0: <MonthView @ref="month" GoToSettings="() => Open(2)" /> break;
+                case 0: <MonthView @ref="month" GoToSettings="() => Open(2)" GoToPayslip="Compare" /> break;
                 case 1: <PayslipView /> break;
                 default: <SettingsView GoToCalendar="() => Open(0)" /> break;
             }
@@ -72,13 +72,32 @@
     int tab;
     MonthView? month;
 
+    /// <summary>The payslip page went to last month by itself.</summary>
+    bool lastMonth;
+
     async Task Open(int next)
     {
-        if (next == tab) return;
-        // After a restore or a wipe, people look at the month before they know that it was wrong.
-        if (S.UndoFrom != "all") S.Say(null);
+        var today = DateOnly.FromDateTime(S.Time);
+        var last = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+        if (next != tab)
+        {
+            // After a restore or a wipe, people look at the month before they know that it was wrong.
+            if (S.UndoFrom != "all") S.Say(null);
+            // This month has no payslip yet, so the last one is meant. Without a payslip to compare, its days are not meant too.
+            if (next == 1 && (S.Month.Year, S.Month.Month) == (today.Year, today.Month) && S.ResultFor(last).Count > 0) (S.Month, lastMonth) = (last, true);
+            else if (next == 0 && lastMonth) (S.Month, lastMonth) = (S.State.SlipFor(S.Month).Filled ? S.Month : today, false);
+        }
+        // A second tap on the calendar's button goes back to this month.
+        else if (next == 0) S.Month = today;
         tab = next;
+        month?.Redraw();
         await JS.InvokeVoidAsync("scrollTo", 0, 0);
+    }
+
+    Task Compare()
+    {
+        S.Month = DateOnly.FromDateTime(S.Time);
+        return Open(1);
     }
 
     bool loaded;
@@ -123,7 +142,8 @@
     public async Task BackOnScreen()
     {
         if (S.Unsaved) await S.Save();
-        await S.ReadWidget(month is null ? null : month.Close);
+        // Time has passed too: it may be another day.
+        if (!await S.ReadWidget(month is null ? null : month.Close)) S.Refresh();
     }
 
     /// <summary>A long press on the big button.</summary>

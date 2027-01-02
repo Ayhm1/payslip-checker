@@ -73,7 +73,7 @@
     }
     else if (S.LastShift(now) is { } last)
     {
-        <p>@S.T($"آخر وردية: {S.DayName(last.Start.DayOfWeek)} {last.Start:d/M}، من {last.Start:HH:mm} لـ {last.End:HH:mm}", $"Last shift: {S.DayName(last.Start.DayOfWeek)} {last.Start:d/M}, {last.Start:HH:mm} to {last.End:HH:mm}")</p>
+        <button type="button" class="plain" @onclick="() => OpenDay.InvokeAsync(DateOnly.FromDateTime(last.Start))">@S.T($"آخر وردية: {S.DayName(last.Start.DayOfWeek)} {last.Start:d/M}، من {last.Start:HH:mm} لـ {last.End:HH:mm}", $"Last shift: {S.DayName(last.Start.DayOfWeek)} {last.Start:d/M}, {last.Start:HH:mm} to {last.End:HH:mm}") <b>@S.Worth(last.Start)</b></button>
     }
     @if (since is { } begun)
     {
@@ -89,12 +89,13 @@
 </div>
 
 @code {
+    [Parameter] public EventCallback<DateOnly> OpenDay { get; set; }
+
     readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
     ShiftPay? live;
     DateTime? overtime;
     int pause;
     long pricedMinute;
-    long tapped = -1000;
     /// <summary>A new key draws the field again, so an hour that was not taken does not stay in it.</summary>
     int refused;
 
@@ -135,7 +136,7 @@
 
     async Task Shift()
     {
-        if (TooSoon()) return;
+        if (S.TooSoon()) return;
         var day = S.State.WorkingSince ?? S.Time;
         await S.ToggleShift(S.Time);
         await Done(day);
@@ -143,7 +144,7 @@
 
     public async Task ToggleRest()
     {
-        if (TooSoon()) return;
+        if (S.TooSoon()) return;
         await S.ToggleRest(S.Time);
         await Done(S.Time);
     }
@@ -161,14 +162,6 @@
         var old = S.State.WorkingSince ?? S.State.RestingSince;
         if (TimeOnly.TryParse(e.Value?.ToString(), out var time)) await S.MoveStart(time, S.Time);
         if (old == (S.State.WorkingSince ?? S.State.RestingSince)) refused++;
-    }
-
-    /// <summary>True for the second half of a double tap, which would undo what the first one did.</summary>
-    bool TooSoon()
-    {
-        long now = Environment.TickCount64, last = tapped;
-        tapped = now;
-        return now - last < 700;
     }
 
     /// <summary>The ring is 12 hours of work, in the colors of the pay, or 36 hours of rest.</summary>

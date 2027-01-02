@@ -179,11 +179,7 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
 
     protected override async Task OnInitializedAsync() => native = await JS.InvokeAsync<bool>("app.isNative");
 
-    async Task AddWidget()
-    {
-        if (!await JS.InvokeAsync<bool>("app.addWidget"))
-            message = S.T("امسك مكان فاضي بالشاشة الرئيسية، اختار «الأدوات» (Widgets)، وبعدها «كاشف الراتب».", "Press and hold an empty spot on the home screen, choose Widgets, then كاشف الراتب.");
-    }
+    async Task AddWidget() => message = await S.AddWidget();
 
     [Parameter] public EventCallback GoToCalendar { get; set; }
 

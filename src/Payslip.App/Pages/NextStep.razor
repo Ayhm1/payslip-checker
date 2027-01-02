@@ -1,0 +1,112 @@
+@inject Store S
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* Under the clock: the one thing worth doing next, or nothing. One tap answers it, and it is never a notification. *@
+@{
+    var now = S.Time;
+    var today = DateOnly.FromDateTime(now);
+}
+@if (S.State.AgreedRate <= 0)
+{
+    <div class="ask">
+        <p>@S.T("حط أجر الساعة أول، عشان نحسبلك كل يوم.", "Enter your hourly pay first, so each day can be worked out.")</p>
+        <button type="button" class="main" @onclick="GoToSettings">@S.T("شروطي", "My terms")</button>
+    </div>
+}
+else if (S.State.ForgottenDays(now) is [var day, ..] days && S.State.Latest(day) is { } usual)
+{
+    string name = Name(day);
+    <div class="ask">
+        <p id="next">@(days.Count == 1 ? S.T($"{name} مش مسجل. اشتغلت؟", $"{name} is not saved. Did you work?")
+            : S.T($"{Arabic.Days(days.Count)} مش مسجلين. اشتغلت {name}؟", $"{days.Count} days are not saved. Did you work on {name}?"))</p>
+        <button type="button" class="main" aria-describedby="next" @onclick="() => Worked(day, usual)">@S.T($"آه، من {usual.Start:HH:mm} لـ {usual.End:HH:mm}", $"Yes, {usual.Start:HH:mm} to {usual.End:HH:mm}")</button>
+        <button type="button" class="plain" aria-describedby="next" @onclick="() => OpenDay.InvokeAsync(day)">@S.T("بساعات تانية", "Other hours")</button>
+        <button type="button" class="plain" aria-describedby="next" @onclick="() => Free([day])">@S.T("لا", "No")</button>
+        @if (days.Count > 2)
+        {
+            <button type="button" class="plain" @onclick="() => Free(days)">@S.T("ولا يوم منهم", "None of them")</button>
+        }
+    </div>
+}
+else if (S.State.PayslipDue(today) is { } month)
+{
+    <div class="ask">
+        <p>@S.T($"خلص {S.MonthName(month)}، وحسب وردياتك إلك", $"{S.MonthName(month)} is over, and your shifts come to") <b><bdi dir="ltr">₪@S.ResultFor(month).Sum(S.Pay).ToString("N0")</bdi></b> @S.T("قبل الضريبة. وصلت القسيمة؟", "before tax. Did the payslip come?")</p>
+        <button type="button" class="main" @onclick="GoToPayslip">@S.T("آه، نقارن", "Yes, compare")</button>
+        <button type="button" class="plain" @onclick="() => NotYet(today)">@S.T("لسا", "Not yet")</button>
+    </div>
+}
+else if (S.State.Entries.Count == 0 && S.State.WorkingSince is null)
+{
+    <div class="ask">
+        <p id="next">@S.T("مش بالشغل هلأ؟ شوف قديش إلك على آخر وردية. إيمتى كانت؟", "Not at work now? See what your last shift was worth. When was it?")</p>
+        <div class="pair">
+            <button type="button" class="main" aria-describedby="next" @onclick="() => OpenDay.InvokeAsync(today)">@S.T("اليوم", "Today")</button>
+            <button type="button" class="main" aria-describedby="next" @onclick="() => OpenDay.InvokeAsync(today.AddDays(-1))">@S.T("مبارح", "Yesterday")</button>
+        </div>
+        <button type="button" class="plain" @onclick="GoToPayslip">@S.T("عندي ورقة ساعات للشهر", "I have an hours sheet")</button>
+    </div>
+}
+else if (noWidget && !S.State.WidgetOffered && S.LastShift(now) is not null)
+{
+    <div class="ask">
+        <p>@S.T("بتقدر تبلش وتخلّص من الشاشة الرئيسية، بدون ما تفتح التطبيق.", "You can start and end from the home screen, without opening the app.")</p>
+        <button type="button" class="main" @onclick="() => Widget(true)">@S.T("حط الويدجت", "Add the widget")</button>
+        <button type="button" class="plain" @onclick="() => Widget(false)">@S.T("لا، شكراً", "No, thanks")</button>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback GoToSettings { get; set; }
+    [Parameter] public EventCallback GoToPayslip { get; set; }
+    [Parameter] public EventCallback<DateOnly> OpenDay { get; set; }
+
+    /// <summary>In the Android app, with no widget on the home screen.</summary>
+    bool noWidget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        S.Changed += StateHasChanged;
+        noWidget = await JS.InvokeAsync<bool>("app.noWidget");
+    }
+
+    public void Dispose() => S.Changed -= StateHasChanged;
+
+    string Name(DateOnly day) => $"{S.DayName(day.DayOfWeek)} {day:d/M}";
+
+    async Task Worked(DateOnly day, Entry usual)
+    {
+        if (S.TooSoon()) return;
+        // Shows the month in which it is saved.
+        S.Month = day;
+        if (await S.AddDays([day], usual) is { } problem) S.Say(problem);
+    }
+
+    async Task Free(List<DateOnly> days)
+    {
+        if (S.TooSoon()) return;
+        var was = S.Now();
+        S.State.FreeDays.UnionWith(days);
+        await S.Save();
+        S.Say(days.Count == 1 ? S.T($"تمام، {Name(days[0])} بدون شغل.", $"OK, no work on {Name(days[0])}.") : S.T($"تمام، {Arabic.Days(days.Count)} بدون شغل.", $"OK, {days.Count} days without work."), was, "days");
+    }
+
+    async Task NotYet(DateOnly today)
+    {
+        if (S.TooSoon()) return;
+        var was = S.Now();
+        S.State.PayslipNotYet(today);
+        await S.Save();
+        string law = S.T($"حسب القانون، عادةً لازم توصلك لحد 9/{today.Month}.", $"By law it usually has to reach you by 9/{today.Month}.");
+        S.Say(today.Day < 10 ? S.T($"تمام، بنسأل كمان مرة يوم 10/{today.Month}.", $"OK, we ask again on 10/{today.Month}.") + " " + law : law + " " + S.T("اسأل عنها بالشغل.", "Ask for it at work."), was, "days");
+    }
+
+    async Task Widget(bool add)
+    {
+        S.State.WidgetOffered = true;
+        string? byHand = add ? await S.AddWidget() : null;
+        await S.Save();
+        if (byHand is not null) S.Say(byHand);
+    }
+}
