@@ -291,9 +291,10 @@ nav [aria-current] svg { stroke-width: 2.4; }
 #install.tucked.left { transform: translateX(calc(34px - 100%)); }
 #install svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
-#blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 3; padding: 1rem; color: #fff; background: #a3200c; }
+#blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 3; padding: 1rem; color: var(--on-night); background: var(--bad); }
 #blazor-error-ui a { color: inherit; }
-#blazor-error-ui .dismiss { min-width: 48px; background: none; border: 0; }
+#blazor-error-ui .dismiss { min-width: 48px; color: inherit; background: none; border: 0; }
+#blazor-error-ui :is(a, .dismiss):active { background: var(--press); border-radius: 14px; }
 
 /* The dot in front of a pay has the color that the same hours have on the clock. */
 .pay::before { content: ""; display: inline-block; width: .65em; height: .65em; margin-inline-end: .45em; background: var(--work); border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--work-line); }
