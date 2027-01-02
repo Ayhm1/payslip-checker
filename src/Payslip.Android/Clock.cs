@@ -92,7 +92,7 @@ public class Clock(Context context)
         try
         {
             if (!File.Exists(StateFile(context))) return null;
-            var state = JsonSerializer.Deserialize<AppState>(File.ReadAllText(StateFile(context)));
+            var state = JsonSerializer.Deserialize(File.ReadAllText(StateFile(context)), StateJson.Default.AppState);
             state?.AddTaps(Taps.Where(t => t.StartsWith("shift ")).Select(t => Parse(t["shift ".Length..])!.Value));
             return state;
         }

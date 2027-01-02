@@ -85,7 +85,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await JS.InvokeVoidAsync("app.pause");
         await S.Load();
+        await JS.InvokeVoidAsync("app.pause");
         S.Changed += StateHasChanged;
         // The home screen buttons open the app at ?do=shift or ?do=rest.
         string address = Nav.Uri;

@@ -265,3 +265,7 @@ public class AppState
         return OvertimeCalculator.Calculate(entries.Where(e => !e.IsDayOff).Select(ToPay), Terms, off);
     }
 }
+
+/// <summary>Reads and writes what is saved without reflection, which takes a slow phone half a second more at every start.</summary>
+[JsonSerializable(typeof(AppState))]
+public partial class StateJson : JsonSerializerContext;

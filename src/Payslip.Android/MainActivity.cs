@@ -280,6 +280,10 @@ public class MainActivity : Activity
         [JavascriptInterface, Export("taps")]
         public string Taps() => string.Join('\n', new Clock(app).Taps);
 
+        /// <summary>The big button, pressed before .NET was ready in the page. Kept like a tap on the widget.</summary>
+        [JavascriptInterface, Export("tap")]
+        public void Tap(string what) => new Clock(app).Tap(what, DateTime.Now);
+
         [JavascriptInterface, Export("tapSaved")]
         public void TapSaved() => new Clock(app).TapSaved();
 

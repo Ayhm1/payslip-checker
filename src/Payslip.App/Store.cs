@@ -415,7 +415,7 @@ public class Store(IJSRuntime js)
     public void ChangeTerm(Action change)
     {
         // The snapshot shares the state itself, and here the state is what changes.
-        var was = Now() with { State = JsonSerializer.Deserialize<AppState>(Export())! };
+        var was = Now() with { State = JsonSerializer.Deserialize(Export(), StateJson.Default.AppState)! };
         decimal paid = PastPay();
         change();
         if (PastPay() != paid) Say(T("تغيّر الحساب بالشهور القديمة كمان.", "The pay of past months changed too."), was, "terms");
@@ -454,7 +454,7 @@ public class Store(IJSRuntime js)
     // Saved without a time zone, so 16:00 stays 16:00 after the clocks change.
     static DateTime WallClock(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Unspecified);
 
-    public string Export() => JsonSerializer.Serialize(State);
+    public string Export() => JsonSerializer.Serialize(State, StateJson.Default.AppState);
 
     /// <summary>Replaces everything with a backup. Throws and changes nothing if the backup is not valid.</summary>
     public Task Restore(string json)
@@ -481,7 +481,7 @@ public class Store(IJSRuntime js)
 
     void Use(string json)
     {
-        var loaded = JsonSerializer.Deserialize<AppState>(json) ?? throw new JsonException();
+        var loaded = JsonSerializer.Deserialize(json, StateJson.Default.AppState) ?? throw new JsonException();
         if (loaded.Entries is null || loaded.Slips is null || loaded.Rests is null || loaded.OldRates is null) throw new JsonException();
         if (loaded.Entries.Contains(null!) || loaded.Rests.Contains(null!) || loaded.OldRates.Contains(null!)) throw new JsonException();
         foreach (string key in loaded.Slips.Keys.ToList())
