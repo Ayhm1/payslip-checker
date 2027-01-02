@@ -249,9 +249,9 @@ dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
 .found li { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--sunk); }
 .found ul + * { margin-top: 1rem; }
 
-/* The privacy page and the licenses, on the web and in a sheet. They are long, so the close button stays in sight. */
+/* The privacy page and the licenses, on the web and in a sheet. They are long, so the close button stays in sight, and above the turned arrows. */
 dialog:has(article) { padding-top: 0; scroll-padding-top: 6rem; }
-dialog:has(article) .head { position: sticky; top: 0; margin: 0; padding: 1rem 0 .5rem; background: var(--card); }
+dialog:has(article) .head { position: sticky; z-index: 1; top: 0; margin: 0; padding: 1rem 0 .5rem; background: var(--card); }
 article h2 { margin: 1.5rem 0 .25rem; }
 article ul { margin: 0; padding-inline-start: 1.1rem; }
 article li { margin-bottom: .5rem; }
