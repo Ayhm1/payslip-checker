@@ -37,13 +37,17 @@
             }
             <button type="submit" class="main">@S.T("يلا نبلش", "Let's start")</button>
         </form>
+        <p class="note">@S.T("الحساب تقديري ومش استشارة قانونية، وبياناتك بتضل على تلفونك.", "The result is an estimate, not legal advice, and your data stays on your phone.")</p>
+        <button type="button" class="plain" @onclick="() => legal!.OpenPrivacy()">@S.T("لما تبلش، إنت موافق على الشروط والخصوصية", "By starting you accept the terms and privacy policy")</button>
         <button type="button" class="plain" id="language" @onclick="() => chosen = false">@S.T("غيّر اللغة · Language", "Change language · اللغة")</button>
     }
 </main>
+<Legal @ref="legal" />
 
 @code {
     [Parameter] public EventCallback Chosen { get; set; }
 
+    Legal? legal;
     ElementReference title;
     bool chosen, moved, sure;
     decimal rate;

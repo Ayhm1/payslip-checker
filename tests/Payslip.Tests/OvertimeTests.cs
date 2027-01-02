@@ -494,6 +494,13 @@ public class OvertimeTests
     }
 
     [Fact]
+    public void Letter_IsARequestAndNotALegalLetter()
+    {
+        string letter = PayslipComparer.Letter(new(2026, 11, 1), [new(125, 10, 7, 500, 350), new(200, 3, 1, 240, 80)], 40, 38);
+        Assert.DoesNotMatch("חוק|תביע|התרא|בית.?דין|עורך|עו\"ד|תוך|פיצוי|הלנ", letter);
+    }
+
+    [Fact]
     public void Letter_SumsAddUpToTheTotal()
     {
         // 2 more hours at 100%, 3 fewer at 125%, a lower rate, and 1.2 minutes lost to rounding.

@@ -1,6 +1,8 @@
 # Rules used, and where they come from
 
 Private sector only. Source: Kol Zchut guides, read on 22 December 2026. They are guides, not the law itself.
+The Ministry of Labor's pages on [hours and overtime][P] and on the [weekly rest][Q], read on 1 January 2027, give the same numbers, with one
+difference: their 9 hours for a day in a 5-day week belong to the 45-hour week of the law. With the 42 hours of today it is 8:36.
 
 | Rule | Value | Source |
 |---|---|---|
@@ -40,8 +42,9 @@ The estimate looks at one month alone. Tax is really corrected over the year, an
 ### 2027
 
 - Income tax and the credit point stay as in 2026: [the law][M] stops their yearly update for 2025 to 2027.
-- National insurance: the new limits come out in January. The 1.04% is temporary and ends with 2026. A draft order extends it for 2027, and we found no
-  approval on 29 December 2026. Without it the rate is 0.4%, up to 49 a month less.
+- National insurance, checked again on 1 January 2027: [the page of the rates][L] still shows the limits of 2026. The 1.04% was temporary and ended with
+  2026. A draft order of 17 December 2026 extends it to the end of 2027, and it still needs the Knesset's Labor and Welfare Committee. Without it the
+  rate is 0.4%, up to 49 a month less. The app was not changed: it goes on with 1.04%.
 - The average wage for the pension also changes in January, and the minimum wage in April.
 - In months of another year the app says under the amounts that they use 2026 numbers. The numbers of 2025 and earlier are not in the app.
 - To update: `TaxRules.cs`, `LaborRules.MinimumWage` with the month named in `SettingsView.razor`, and this page.
@@ -53,7 +56,7 @@ The estimate looks at one month alone. Tax is really corrected over the year, an
 - The break is unpaid and falls in the middle of the shift, unless the user says that it is paid. A paid break counts as working time, for overtime too, in every month.
 - Rest starts and ends at the same hours every week. The user sets both; the end starts at 36 hours, and a shorter rest shows a warning.
   The rest that was really taken is saved too, but does not change the pay. Real Shabbat entry times move, so Friday-evening pay can be off.
-- The rest day can be Friday, Saturday or Sunday, for workers of different faiths. The guides we read do not list the days.
+- The rest day can be Friday, Saturday or Sunday. [The ministry][Q] gives Saturday to Jewish workers, and to others the one of the three that is their custom.
 - A paid day off counts as one full day of the chosen week type. It is not priced. In a 5-day week with no short day chosen, the first
   day off of the week counts as the short one (7:36), so a day off never creates overtime by itself, and five of them are the full 42 hours.
 - A night shift adds the hours that were really worked to the week. The guide calls 7 hours a full day, but does not say that they count as more.
@@ -89,3 +92,5 @@ Workers on a second or third shift in a production plant can get [15% of that pa
 [M]: https://fs.knesset.gov.il/25/law/25_lsr_5396578.pdf
 [N]: https://www.kolzchut.org.il/he/זיכוי_ממס_הכנסה_לעובדים_במשמרות_בתעשייה
 [O]: https://www.btl.gov.il/Mediniyut/GeneralData/Pages/שכר%20מינימום.aspx
+[P]: https://www.gov.il/he/pages/overtime-and-extra-hours
+[Q]: https://www.gov.il/he/pages/weekends-and-holidays

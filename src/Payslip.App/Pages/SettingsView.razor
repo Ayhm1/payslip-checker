@@ -164,12 +164,16 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     <button type="button" @onclick="() => Set(() => st.English = !st.English)">@(st.English ? "عربي" : "English")</button>
     <button type="button" @onclick="Backup">@S.T("احفظ نسخة احتياطية", "Save a backup file")</button>
     <label class="file">@S.T("رجّع نسخة احتياطية", "Restore a backup file")<InputFile OnChange="RestoreFile" accept=".json" /></label>
+    <button type="button" @onclick="() => legal!.OpenPrivacy()">@S.T("سياسة الخصوصية والشروط", "Privacy policy and terms")</button>
+    <button type="button" @onclick="() => legal!.OpenLicenses()">@S.T("رخص البرامج والخطوط", "Open-source licenses")</button>
     <button type="button" class="error @(confirmClear ? "armed" : "")" @onclick="Clear">@(confirmClear ? S.T("متأكد؟ اكبس كمان مرة وبينمسح كل شي", "Sure? Tap again to delete everything") : S.T("امسح كل البيانات", "Delete all data"))</button>
 </div>
 </section>
 <p class="note">@(native ? S.T("كل اللي بتدخله محفوظ على هالتلفون بس، والتطبيق ما بيقدر يفوت عالإنترنت. إذا حذفته بينمسح كل شي، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone, and the app has no internet permission. Uninstalling deletes it, so keep a backup.") : S.T("كل اللي بتدخله محفوظ على هالتلفون بس. إذا مسحت بيانات المتصفح بينمسح، فخلي معك نسخة احتياطية.", "Everything you enter stays on this phone only. Clearing the browser's data deletes it, so keep a backup."))</p>
+<Legal @ref="legal" />
 
 @code {
+    Legal? legal;
     bool confirmClear, native;
     long asked;
     string? message;

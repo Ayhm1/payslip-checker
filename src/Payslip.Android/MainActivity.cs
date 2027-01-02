@@ -279,7 +279,16 @@ public class MainActivity : Activity
             return true;
         }
 
-        public override bool ShouldOverrideUrlLoading(WebView? view, IWebResourceRequest? request) => request?.Url?.Host != Host;
+        /// <summary>A link to another site opens in the phone's browser, because nothing here reaches the internet. Only after a tap, never by itself.</summary>
+        public override bool ShouldOverrideUrlLoading(WebView? view, IWebResourceRequest? request)
+        {
+            if (request?.Url is not { } url) return true;
+            if (url.Host == Host) return false;
+            if (url.Scheme == "https" && request.HasGesture)
+                try { app.StartActivity(new Intent(Intent.ActionView, url).AddCategory(Intent.CategoryBrowsable)); }
+                catch (ActivityNotFoundException) { }
+            return true;
+        }
     }
 
     class Chooser(MainActivity app) : WebChromeClient
