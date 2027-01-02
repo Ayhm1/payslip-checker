@@ -23,4 +23,37 @@
     <ProjectReference Include="..\Payslip.Core\Payslip.Core.csproj" />
   </ItemGroup>
 
+  <!-- The page runs only our own files and talks only to our own address. So even if a file finds a hole in the page or in a reader,
+       it cannot run its own code or send anything out. Every script inside the page is allowed by its hash.
+       Written here because the import map is complete only now, and the service worker's list is made right after. -->
+  <UsingTask TaskName="AddSecurityPolicy" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Page Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // Browsers hash a script with plain line ends, whatever the file has.
+        string html = File.ReadAllText(Page).Replace("\r\n", "\n");
+        var hashes = Regex.Matches(html, @"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", RegexOptions.Singleline).Cast<Match>()
+            .Select(m => " 'sha256-" + Convert.ToBase64String(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(m.Groups[1].Value))) + "'");
+        File.WriteAllText(Page, html.Replace("<!-- security policy -->", "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'" + string.Concat(hashes)
+            + "; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'\" />"));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="WriteSecurityPolicy" AfterTargets="GenerateHtmlAssetPlaceholdersPublishStaticWebAssets">
+    <AddSecurityPolicy Page="%(_HtmlPublishCandidates.FullPath)" />
+  </Target>
+
+  <!-- The step above hangs on a name inside the SDK. If a new SDK changes it, stop here instead of publishing a page without the policy. -->
+  <Target Name="CheckSecurityPolicy" AfterTargets="Publish">
+    <Error Condition="!$([System.IO.File]::ReadAllText('$(PublishDir)wwwroot/index.html').Contains('Content-Security-Policy'))" Text="index.html was published without its security policy. See WriteSecurityPolicy in Payslip.App.csproj." />
+  </Target>
+
 </Project>

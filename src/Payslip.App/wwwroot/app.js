@@ -310,8 +310,10 @@ window.app = {
         before?.click();
         return !!before;
     },
+    /** Cleans the address. True in the installed app, the only one that has home screen buttons. */
     forgetQuery() {
         history.replaceState(null, '', location.pathname);
+        return installed;
     },
     vibrate() {
         navigator.vibrate?.(40);

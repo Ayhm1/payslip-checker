@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="utf-8" />
+    <!-- security policy -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>كاشف الراتب · Payslip Checker</title>
     <meta name="description" content="سجّل وردياتك وشوف إذا القسيمة ناقصة · Track your shifts and check your payslip" />
@@ -50,14 +51,17 @@
             if (status && !window.Android) status.innerHTML = '<span lang="ar" dir="rtl">' + arabic + '</span><br><span lang="en" dir="ltr">' + english + '</span>';
         }
         function cut() { failed('ما كمّل التحميل. شيّك الإنترنت وافتح من جديد.', 'Loading did not finish. Check your internet and reload.'); }
-        // .NET needs WebAssembly exceptions, and Tag came with them.
-        if (!window.WebAssembly || !WebAssembly.Tag) failed('المتصفح قديم. حدّثه وافتح من جديد.', 'This browser is too old. Update it and open this page again.');
+        // .NET needs WebAssembly exceptions, and Tag came with them. An empty module tells if this browser can run any under the security policy.
+        var old = true;
+        try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); old = !WebAssembly.Tag; } catch (e) { }
+        if (old) failed('المتصفح قديم. حدّثه وافتح من جديد.', 'This browser is too old. Update it and open this page again.');
         else try { localStorage.length; } catch (e) { failed('المتصفح مانع الحفظ. اسمح بالكوكيز، أو جرّب متصفح تاني.', 'The browser blocks saving. Allow cookies, or try another browser.'); }
     </script>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false" onerror="cut()"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false"></script>
     <script>
         // Blazor reports some failed starts only here, and shows nothing.
         addEventListener('unhandledrejection', function (e) { if (/start platform/.test(e.reason)) cut(); });
+        if (!stopped && !window.Blazor) cut();
         if (!stopped) Blazor.start();
         if (!window.Android && navigator.serviceWorker) navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).catch(function () { });
     </script>
