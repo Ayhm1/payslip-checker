@@ -28,6 +28,15 @@ open() { adb shell am start -W -n $app/$app.MainActivity > /dev/null; }
 # The connection can drop for a moment right after a start.
 root() { for _ in 1 2 3 4 5; do adb root && break; sleep 5; done; adb wait-for-device; }
 
+# A sheet of hours for later. The phone's file list stays empty until the phone has scanned it, and that can take a while.
+text='BT /F 12 Tf 60 700 Td '
+for day in 01 02 03 06; do text+="($day/12/2026) Tj 120 0 Td (07:00) Tj 80 0 Td (16:00) Tj 80 0 Td (9:00) Tj -280 -30 Td "; done
+printf '%s\n' '%PDF-1.4' '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj' '2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj' \
+  '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 4 0 R>>>>/Contents 5 0 R>>endobj' \
+  '4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj' "5 0 obj<</Length $((${#text} + 2))>>stream" "${text}ET" endstream endobj 'trailer<</Root 1 0 R>>' > out/hours.pdf
+# Right after a start the phone's storage is not there yet.
+for _ in 1 2 3 4 5 6; do adb push out/hours.pdf /sdcard/Download/hours.pdf && break; sleep 5; done
+
 adb install -r out/apk/$app-Signed.apk
 adb logcat -c
 # The emulator's own launcher is slow and its warnings cover the app.
@@ -56,12 +65,7 @@ tap 'عربي'; find_text 'أجر الساعة'; shot 1-hourly-pay
 tap 'أجر الساعة'; adb shell input text 52; adb shell input keyevent 66; find_text 'بلش شغل'
 
 # The page may open no file of the phone by itself. One that was chosen in the phone's own file list must still reach it.
-text='BT /F 12 Tf 60 700 Td '
-for day in 01 02 03 06; do text+="($day/12/2026) Tj 120 0 Td (07:00) Tj 80 0 Td (16:00) Tj 80 0 Td (9:00) Tj -280 -30 Td "; done
-printf '%s\n' '%PDF-1.4' '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj' '2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj' \
-  '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 4 0 R>>>>/Contents 5 0 R>>endobj' \
-  '4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj' "5 0 obj<</Length $((${#text} + 2))>>stream" "${text}ET" endstream endobj 'trailer<</Root 1 0 R>>' > out/hours.pdf
-adb push out/hours.pdf /sdcard/Download/
+adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/hours.pdf || true
 adb shell input tap 540 2240; sleep 1; tap 'صوّر أو ارفع'; sleep 3; shot 1-choose
 # Beside the file there is a button to preview it, which has the name too: "Preview the file hours.pdf".
 tap 'Files'; sleep 8; shot 1-files; tap '(?<!file )hours'; find_text 'هيك قرأنا الورقة'; shot 1-sheet
