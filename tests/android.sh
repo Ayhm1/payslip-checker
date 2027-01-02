@@ -92,7 +92,7 @@ echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.p
 adb shell cmd uimode night yes; home; shot 14-dark
 widget rest; sleep 1; shot 14-dark-rest
 widget rest; widget shift; sleep 1; shot 14-dark-working
-open; find_text 'خلّص شغل'; shot 14-dark-app
+open; adb shell input tap 900 2240; find_text 'خلّص شغل'; shot 14-dark-app
 home; widget shift; adb shell cmd uimode night no
 
 # The widget in its other sizes, for the pictures: hold it, then pull an edge of its frame.
@@ -112,6 +112,9 @@ pull up 17-low || true
 pull side 18-small || true
 # The phone's own clock, which opens from a time field in the app's colors.
 open; sleep 2; adb shell input swipe 500 1800 500 900; sleep 2
-tap "$cell" && sleep 2 && tap 'لحد' && sleep 2 && shot 19-time-picker || true
+if tap "$cell" && sleep 2 && tap 'لحد'; then
+  sleep 2; shot 19-time-picker; adb shell input keyevent BACK
+  adb shell cmd uimode night yes; sleep 3; tap 'لحد' && sleep 2 && shot 19-time-picker-dark || true
+fi
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
 echo PASSED
