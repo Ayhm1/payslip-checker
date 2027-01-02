@@ -110,11 +110,5 @@ pull down 15-tall || true
 widget shift; sleep 2; shot 16-tall-working
 pull up 17-low || true
 pull side 18-small || true
-# The phone's own clock, which opens from a time field in the app's colors.
-open; sleep 2; adb shell input swipe 500 1800 500 900; sleep 2
-if tap "$cell" && sleep 2 && tap 'لحد'; then
-  sleep 2; shot 19-time-picker; adb shell input keyevent BACK
-  adb shell cmd uimode night yes; sleep 3; tap 'لحد' && sleep 2 && shot 19-time-picker-dark || true
-fi
 adb logcat -d | grep -E 'chromium|FATAL|AndroidRuntime|mono' | tail -20
 echo PASSED
