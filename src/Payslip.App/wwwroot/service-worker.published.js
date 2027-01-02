@@ -18,7 +18,7 @@ const baseUrl = new URL('./', self.location);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
 // Kept under its hash, so an update of the app does not download the same files again.
 const readerFiles = new Map(self.assetsManifest.assets.filter(asset => asset.url.startsWith('lib/'))
-    .map(asset => [new URL(asset.url, baseUrl).href, new URL(`${asset.url}?${asset.hash}`, baseUrl).href]));
+    .map(asset => [new URL(asset.url, baseUrl).href, { key: new URL(`${asset.url}?${asset.hash}`, baseUrl).href, integrity: asset.hash }]));
 
 async function onInstall(event) {
     console.info('Service worker: Install');
@@ -44,12 +44,14 @@ async function deleteOldVersions() {
     if (self.registration.installing || self.registration.waiting) return;
     for (const key of await caches.keys())
         if (key.startsWith(cacheNamePrefix) && key !== cacheName) await caches.delete(key);
-    const reader = await caches.open(readerCacheName), wanted = [...readerFiles.values()];
+    const reader = await caches.open(readerCacheName), wanted = [...readerFiles.values()].map(file => file.key);
     for (const file of await reader.keys())
         if (!wanted.includes(file.url)) await reader.delete(file);
 }
 
 async function onFetch(event) {
+    // The app needs nothing from outside. The page's security policy says the same, but it does not reach the threads that read a PDF or a photo.
+    if (new URL(event.request.url).origin !== self.location.origin) return Response.error();
     if (event.request.method !== 'GET') return fetch(event.request);
     const readerFile = readerFiles.get(event.request.url);
     if (readerFile) return fetchReader(event, readerFile);
@@ -66,11 +68,12 @@ async function onFetch(event) {
     return await cache.match(request) || await caches.match(request) || fetch(event.request);
 }
 
-async function fetchReader(event, key) {
+async function fetchReader(event, { key, integrity }) {
     const cache = await caches.open(readerCacheName);
     const saved = await cache.match(key);
     if (saved) return saved;
-    const response = await fetch(event.request, { cache: 'no-cache' });
+    // With its hash, because it is kept for good: a file that was changed or cut on the way must not stay.
+    const response = await fetch(event.request.url, { cache: 'no-cache', integrity });
     // A full phone only means that it is downloaded again next time.
     if (response.ok) event.waitUntil(cache.put(key, response.clone()).catch(() => { }));
     return response;

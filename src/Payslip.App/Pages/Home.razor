@@ -108,11 +108,10 @@
         await S.Load();
         await JS.InvokeVoidAsync("app.pause");
         S.Changed += StateHasChanged;
-        // The home screen buttons open the app at ?do=shift or ?do=rest.
+        // The home screen buttons open the app at ?do=shift or ?do=rest. Any website can link here the same way, so in a browser tab it does nothing.
         string address = Nav.Uri;
-        if (address.Contains("?do="))
+        if (address.Contains("?do=") && await JS.InvokeAsync<bool>("app.forgetQuery"))
         {
-            await JS.InvokeVoidAsync("app.forgetQuery");
             if (address.EndsWith("?do=shift")) await S.ToggleShift(S.Time);
             else if (address.EndsWith("?do=rest")) await S.ToggleRest(S.Time);
             await JS.InvokeVoidAsync("app.vibrate", S.State is { WorkingSince: null, RestingSince: null });

@@ -292,8 +292,8 @@ function eraseTableLines(canvas) {
 
 async function photoToCanvas(file) {
     const photo = await createImageBitmap(file);
-    // Small text needs about 2000 pixels across; more only makes it slower.
-    const scale = Math.min(3, 2000 / Math.min(photo.width, photo.height));
+    // Small text needs about 2000 pixels across; more only makes it slower. Browsers refuse a canvas that is much longer than this.
+    const scale = Math.min(3, 2000 / Math.min(photo.width, photo.height), 20000 / Math.max(photo.width, photo.height));
     const canvas = Object.assign(document.createElement('canvas'), { width: photo.width * scale, height: photo.height * scale });
     const draw = canvas.getContext('2d');
     draw.filter = 'grayscale(1) contrast(1.3)';
@@ -309,12 +309,12 @@ async function readPdf(file, password, progress) {
     try {
         for (let n = 1; n <= Math.min(doc.numPages, 4); n++) {
             const page = await doc.getPage(n);
-            const items = (await page.getTextContent()).items.filter(i => i.str?.trim());
+            const items = (await page.getTextContent()).items.filter(i => i.str?.trim()).slice(0, 10000);
             if (items.length > 10) {
                 lines.push(...rows(items));
                 continue;
             }
-            const viewport = page.getViewport({ scale: 2.5 });
+            const { width, height } = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: Math.min(2.5, 5000 / Math.max(width, height)) });
             const canvas = Object.assign(document.createElement('canvas'), { width: viewport.width, height: viewport.height });
             await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
             lines.push(...await readImage(canvas, progress));
@@ -350,6 +350,11 @@ window.app = {
         } catch (e) {
             if (!window.Android) throw e;
         }
+    },
+    // "Delete all data" means this too: whatever else is kept here, such as data that could not be read, and the last photo.
+    forget() {
+        for (const key of Object.keys(localStorage)) if (key.startsWith('payslip-') && key !== 'payslip-state') localStorage.removeItem(key);
+        window.Android?.forgetPhoto?.();
     },
     // A message behind the open day was not read yet, and one under a finger is about to be undone.
     messageWaits: () => !!document.querySelector('dialog[open], .toast:active'),
@@ -401,8 +406,10 @@ window.app = {
         before?.click();
         return !!before;
     },
+    /** Cleans the address. True in the installed app, the only one that has home screen buttons. */
     forgetQuery() {
         history.replaceState(null, '', location.pathname);
+        return installed;
     },
     /** Once for a start, twice for an end. */
     vibrate(ending) {
@@ -441,13 +448,17 @@ window.app = {
         const progress = p => dotnet.invokeMethodAsync('ReadProgress', Math.round(p * 100));
         const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         try {
-            return { lines: isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress) };
+            const lines = isPdf ? await readPdf(file, password, progress) : await readImage(await photoToCanvas(file), progress);
+            // More than four full pages hold. Only a file made to freeze the app has more text, or longer lines.
+            return { lines: lines.join('\n').slice(0, 40000).split('\n').map(l => l.slice(0, 300)) };
         } catch (e) {
             console.info('Could not read the file:', e?.message);
             if (e?.name === 'PasswordException') return { problem: 'password' };
             // A phone can have a network and still no internet, so ask for a file of the reader itself.
             const reader = await fetch(lib(isPdf ? 'pdf.worker.min.mjs' : 'heb.traineddata')).then(r => r.ok, () => false);
             return { problem: reader ? 'unreadable' : 'offline' };
+        } finally {
+            window.Android?.forgetPhoto?.();
         }
     },
 };

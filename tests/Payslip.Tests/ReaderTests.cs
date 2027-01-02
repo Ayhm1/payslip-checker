@@ -36,6 +36,21 @@ public class ReaderTests
             ["שעות 146 40.00 5,840.00", "תוספת 25% 15 10.00 150.00", "תוספת 50% 6 20.00 120.00"], 40)));
 
     [Fact]
+    public void LinesMadeToCrashOrFreezeTheReaderAreSkipped()
+    {
+        string Many(string words, int letters = 300) => string.Concat(Enumerable.Repeat(words, letters))[..letters];
+        var r = PayslipReader.Read([
+            "שכר יסוד 129.50 45.00 5,827.50",
+            "ברוטו " + Many("111,", 120) + "111.00",
+            "שעות נוספות 125% 399 " + Many("999,", 32) + "999 5",
+            .. Enumerable.Repeat(Many("חג ") + "%", 100),
+            .. Enumerable.Repeat(Many("9 "), 100),
+        ], 45);
+        Assert.Equal("100:129.5", Hours(r));
+        Assert.Null(r.Gross);
+    }
+
+    [Fact]
     public void DaysOfMealsAreNotExtraHours() =>
         Assert.Equal("100:153.5", Hours(PayslipReader.Read(["שכר יסוד 153.50 84.00 12,894.00", "דמי כלכלה 21.00 22.60 474.60"], 84)));
 

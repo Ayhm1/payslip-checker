@@ -126,11 +126,14 @@ public class AppState
     public IEnumerable<(Rest Saved, Rest Real)> RealRests(DateTime? since = null, DateTime? until = null)
     {
         var shifts = Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()).OrderBy(s => s.Start).ToList();
+        var starts = shifts.ConvertAll(s => s.Start);
         foreach (var rest in Rests)
         {
             if (rest.To <= since || until <= rest.From) continue;
-            var from = shifts.Where(s => s.Start <= rest.From && rest.From < s.End).Select(s => s.End).FirstOrDefault(rest.From);
-            var to = shifts.Where(s => from < s.Start && s.Start < rest.To || s.Start == from).Select(s => s.Start).FirstOrDefault(rest.To);
+            // By halving, because a backup with thousands of rests and shifts would freeze the app at every start.
+            int at = starts.BinarySearch(rest.From), next = at < 0 ? ~at : at + 1;
+            var from = next > 0 && rest.From < shifts[next - 1].End ? shifts[next - 1].End : rest.From;
+            var to = next < shifts.Count && shifts[next].Start < rest.To ? shifts[next].Start : rest.To;
             if (from < to) yield return (rest, new(from, to));
         }
     }
@@ -317,9 +320,11 @@ public class AppState
     /// <summary>Throws when the saved days cannot all be true.</summary>
     public void Validate() => OvertimeCalculator.Validate(Entries.Where(e => !e.IsDayOff).Select(e => e.ToShift()));
 
-    /// <summary>Throws on dates and amounts so far off that the pages cannot calculate with them. Only a file that was changed by hand has them.</summary>
+    /// <summary>Throws on dates, amounts and lists so far off that the pages cannot calculate with them. Only a file that was changed by hand has them.</summary>
     public void CheckLimits()
     {
+        // A shift and a rest for every day of 50 years. The pages would take minutes to go over more.
+        if (Entries.Count > 20_000 || Rests.Count > 20_000 || OldRates.Count > 1_000 || Slips.Count > 1_000) throw new ArgumentException("There are too many of something.");
         DateTime?[] times = [WorkingSince, RestingSince, .. Entries.Select(e => e.Date.ToDateTime(default)), .. OldRates.Select(r => r.Before.ToDateTime(default)), .. Rests.SelectMany(r => new[] { r.From, r.To })];
         decimal[] amounts = [AgreedRate, CreditPoints, .. OldRates.Select(r => r.Rate), .. Slips.Values.SelectMany(s => (decimal[])[s.Rate, s.Gross, s.Net, s.IncomeTax, s.NationalInsurance, s.Health, s.Pension, .. s.Hours.Values])];
         if (times.Any(t => t?.Year is < 2 or > 9000) || amounts.Any(a => Math.Abs(a) > 1_000_000_000) || BreakLength is < 0 or > LongestBreak || !Enum.IsDefined(RestDay) || ShortDay is { } day && !Enum.IsDefined(day))
