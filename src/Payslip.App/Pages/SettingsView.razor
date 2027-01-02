@@ -164,7 +164,7 @@ else if (st.AgreedRate is > 0 and < LaborRules.MinimumWage)
     <button type="button" @onclick="Backup">@S.T("احفظ نسخة احتياطية", "Save a backup file")</button>
     <label class="file">@S.T("رجّع نسخة احتياطية", "Restore a backup file")<InputFile OnChange="RestoreFile" accept=".json" /></label>
     <button type="button" @onclick="() => legal!.OpenPrivacy()">@S.T("سياسة الخصوصية والشروط", "Privacy policy and terms")</button>
-    <button type="button" @onclick="() => legal!.OpenLicenses()">@S.T("رخص البرامج والخط", "Open-source licenses")</button>
+    <button type="button" @onclick="() => legal!.OpenLicenses()">@S.T("رخص البرامج والخطوط", "Open-source licenses")</button>
     <button type="button" class="error" @onclick="Clear">@(confirmClear ? S.T("متأكد؟ اكبس كمان مرة وبينمسح كل شي", "Sure? Tap again to delete everything") : S.T("امسح كل البيانات", "Delete all data"))</button>
 </div>
 </section>

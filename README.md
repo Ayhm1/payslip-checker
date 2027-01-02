@@ -51,5 +51,5 @@ Rules, sources, assumptions and gaps are in [docs/rules.md](docs/rules.md).
 
 What the app keeps and what it promises: [privacy policy and terms](https://ayhm1.github.io/payslip-checker/privacy.html), also inside the app.
 
-© 2026–2027 Ayhm1. You are welcome to read the code. Ask before you use it somewhere else. The libraries and the font keep their own
+© 2026–2027 Ayhm1. You are welcome to read the code. Ask before you use it somewhere else. The libraries and the fonts keep their own
 [licenses](https://ayhm1.github.io/payslip-checker/licenses.html).

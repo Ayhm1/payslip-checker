@@ -18,7 +18,7 @@
     string? title;
 
     public Task OpenPrivacy() => Open("privacy.html", S.T("سياسة الخصوصية والشروط", "Privacy policy and terms"));
-    public Task OpenLicenses() => Open("licenses.html", S.T("رخص البرامج والخط", "Open-source licenses"));
+    public Task OpenLicenses() => Open("licenses.html", S.T("رخص البرامج والخطوط", "Open-source licenses"));
 
     async Task Open(string page, string name)
     {
