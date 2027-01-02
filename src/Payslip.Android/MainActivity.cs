@@ -147,7 +147,8 @@ public class MainActivity : Activity
     {
         chosen?.OnReceiveValue(null);
         chosen = callback;
-        var pick = new Intent(Intent.ActionGetContent).AddCategory(Intent.CategoryOpenable)!.SetType("*/*")!;
+        // Only the phone's own file list answers this one. Any app can offer itself for ActionGetContent, and there Android puts a list of pictures first.
+        var pick = new Intent(Intent.ActionOpenDocument).AddCategory(Intent.CategoryOpenable)!.SetType("*/*")!;
         bool photo = types.Any(t => t.StartsWith("image/"));
         if (photo) pick.PutExtra(Intent.ExtraMimeTypes, types);
         var choice = Intent.CreateChooser(pick, (string?)null)!;
