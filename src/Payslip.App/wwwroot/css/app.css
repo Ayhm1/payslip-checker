@@ -297,6 +297,10 @@ nav [aria-current] svg { stroke-width: 2.4; }
     td:nth-child(n) { width: auto; }
     th:first-child { grid-column: 1 / -1; padding-bottom: 0; }
 }
+@container (width < 26ch) {
+    .legend { display: grid; grid-template-columns: auto 1fr; }
+    .legend b:nth-child(n) { margin: 0; }
+}
 @container (width < 23.3ch) {
     .dial .time { font-size: 1.7rem; }
     .dial.working b, .dial.resting b { font-size: .8rem; }
@@ -305,8 +309,6 @@ nav [aria-current] svg { stroke-width: 2.4; }
     .calendar span { font-size: .55rem; }
     .calendar small { font-size: .5rem; }
     .calendar .running small { font-size: .48rem; }
-    .legend { display: grid; grid-template-columns: auto 1fr; }
-    .legend b:nth-child(n) { margin: 0; }
     [type=datetime-local] { font-size: .8rem; }
 }
 @container (width < 20ch) {
