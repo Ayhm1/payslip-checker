@@ -324,7 +324,7 @@ public class AppState
     public void CheckLimits()
     {
         // A shift and a rest for every day of 50 years. The pages would take minutes to go over more.
-        if (Entries.Count > 20_000 || Rests.Count > 20_000 || OldRates.Count > 1_000 || Slips.Count > 1_000) throw new ArgumentException("There are too many of something.");
+        if (Entries.Count > 20_000 || Rests.Count > 20_000 || FreeDays.Count > 20_000 || OldRates.Count > 1_000 || Slips.Count > 1_000) throw new ArgumentException("There are too many of something.");
         DateTime?[] times = [WorkingSince, RestingSince, .. Entries.Select(e => e.Date.ToDateTime(default)), .. OldRates.Select(r => r.Before.ToDateTime(default)), .. Rests.SelectMany(r => new[] { r.From, r.To })];
         decimal[] amounts = [AgreedRate, CreditPoints, .. OldRates.Select(r => r.Rate), .. Slips.Values.SelectMany(s => (decimal[])[s.Rate, s.Gross, s.Net, s.IncomeTax, s.NationalInsurance, s.Health, s.Pension, .. s.Hours.Values])];
         if (times.Any(t => t?.Year is < 2 or > 9000) || amounts.Any(a => Math.Abs(a) > 1_000_000_000) || BreakLength is < 0 or > LongestBreak || !Enum.IsDefined(RestDay) || ShortDay is { } day && !Enum.IsDefined(day))

@@ -157,9 +157,9 @@ function drawFirstClock() {
     [first.lang, first.dir] = say(['ar', 'rtl'], ['en', 'ltr']);
     const circle = '<circle cx="100" cy="100" r="92" pathLength="100" />';
     first.innerHTML = `<main class="loading"><div class="clock"><button type="button" class="dial">
-        <svg viewBox="0 0 200 200" aria-hidden="true">${circle + circle}</svg><bdi dir="ltr" class="time"></bdi><span></span><b></b></button>
+        <svg viewBox="0 0 200 200" aria-hidden="true">${circle + circle}</svg><bdi dir="ltr" class="time"></bdi><span></span><b class="hold"></b><b></b></button>
         <p role="status">${say('بحمّل الشهر…', 'Loading the month…')}</p></div></main>`;
-    const [button, arc, time, rest, action, note] = ['.dial', 'circle + circle', '.time', 'span', 'b', 'p'].map(name => first.querySelector(name));
+    const [button, arc, time, rest, hold, action, note] = ['.dial', 'circle + circle', '.time', 'span', '.hold', '.hold + b', 'p'].map(name => first.querySelector(name));
     const draw = () => {
         const since = working ?? resting, seconds = since ? Math.max(0, Math.floor((wallClock() - new Date(since.slice(0, 19) + 'Z')) / 1000)) : 0;
         // One by one, because a finger that holds the button has put a class of its own there.
@@ -172,6 +172,7 @@ function drawFirstClock() {
         // The seconds have a style of their own on the app's clock.
         time.innerHTML = since ? `${Math.floor(seconds / 3600)}:${clock.slice(14, 16)}<span class="tail">${clock.slice(16, 19)}</span>` : '';
         rest.textContent = resting ? say('عطلة', 'Resting') : '';
+        hold.textContent = resting ? say('خلّص عطلة', 'End my rest') : say('بلش عطلة', 'Start my rest');
         action.textContent = working ? say('خلّص شغل', 'End my day') : say('بلش شغل', 'Start my day');
     };
     clearInterval(firstClock?.ticking);
