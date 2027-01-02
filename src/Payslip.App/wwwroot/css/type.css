@@ -12,7 +12,7 @@ body { font-weight: 430; line-height: 1.6; text-wrap: pretty; }
 /* Light letters on a dark page look bolder than they are. */
 @media (prefers-color-scheme: dark) { body { font-weight: 400; } }
 
-small, .note, .hint, .legend, .clock p, dd, .receipt div, .toast p { font-size: var(--small); }
+small, .note, .hint, .legend, .clock p, .clock > .plain, .hours button, dd, .receipt div, .toast p { font-size: var(--small); }
 .calendar span, nav button, thead th { font-size: var(--tiny); }
 .calendar small { font-size: var(--pay); }
 
