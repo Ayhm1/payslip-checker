@@ -92,7 +92,7 @@ echo "Internet permission: $(adb shell dumpsys package $app | grep -c 'android.p
 adb shell cmd uimode night yes; home; shot 14-dark
 widget rest; sleep 1; shot 14-dark-rest
 widget rest; widget shift; sleep 1; shot 14-dark-working
-open; adb shell input tap 900 2240; find_text 'خلّص شغل'; shot 14-dark-app
+open; sleep 2; adb shell input tap 900 2240; find_text 'خلّص شغل'; shot 14-dark-app
 home; widget shift; adb shell cmd uimode night no
 
 # The widget in its other sizes, for the pictures: hold it, then pull an edge of its frame.
