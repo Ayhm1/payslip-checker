@@ -27,7 +27,7 @@
             }
         </main>
         @* Always there, because screen readers only announce changes inside a box they already know. *@
-        <div role="status">
+        <div role="status" class="@(S.NeedsReading || S.Unsaved ? "stays" : null)">
         @if (S.Notice is not null)
         {
             <div class="toast">
