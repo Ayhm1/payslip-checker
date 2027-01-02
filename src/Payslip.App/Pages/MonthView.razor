@@ -16,13 +16,8 @@
     if (First != shown) (turn, shown) = (shown == default ? "" : First > shown ? "next" : "previous", First);
 }
 
-<ShiftClock @ref="clock" />
-
-@if (S.State.AgreedRate <= 0)
-{
-    <p class="ask">@S.T("حط أجر الساعة أول، عشان نحسبلك كل يوم.", "Enter your hourly pay first, so each day can be worked out.")
-        <button type="button" class="main" @onclick="GoToSettings">@S.T("شروطي", "My terms")</button></p>
-}
+<ShiftClock @ref="clock" OpenDay="Show" />
+<NextStep GoToSettings="GoToSettings" GoToPayslip="GoToPayslip" OpenDay="Show" />
 
 <section class="card">
     <MonthPicker Month="S.Month" Moved="StateHasChanged" />
@@ -128,6 +123,15 @@
             </div>
             @if (!dayOff)
             {
+                @if (saved is null && !another && S.State.Kinds(selected) is { Count: > 1 } kinds)
+                {
+                    <div class="choices hours">
+                        @foreach (var k in kinds.OrderBy(k => k.Start))
+                        {
+                            <button type="button" aria-pressed="@Pressed(start == k.Start && end == k.End)" @onclick="() => Fill(k)">@S.T($"{k.Start:HH:mm} لـ {k.End:HH:mm}", $"{k.Start:HH:mm} to {k.End:HH:mm}")</button>
+                        }
+                    </div>
+                }
                 <div class="times">
                     <label>@S.T("من", "From") <InputDate Type="InputDateType.Time" @bind-Value="start" /></label>
                     <label>@S.T("لحد", "To") <InputDate Type="InputDateType.Time" @bind-Value="end" /></label>
@@ -180,7 +184,7 @@
                     {
                         <div><span class="pay @Store.PayColor(p.Percent)">@S.PartReason(p)</span><bdi dir="ltr">@Store.Clock(p.Minutes) × @p.Percent%</bdi><bdi dir="ltr">@Store.Money(p.Money(rate))</bdi></div>
                     }
-                    <div class="sum"><span>@(OnDay.Count > 1 ? S.T("مجموع الوردية", "Shift total") : S.T("مجموع اليوم", "Day total"))</span><bdi dir="ltr">@Store.Money(Pay(pay))</bdi></div>
+                    <div class="sum"><span>@(OnDay.Any(e => e != saved && !e.IsDayOff) ? S.T("مجموع الوردية", "Shift total") : S.T("مجموع اليوم", "Day total"))</span><bdi dir="ltr">@Store.Money(Pay(pay))</bdi></div>
                 </div>
             }
             @if (dayOff || start is not null && end is not null && start != end)
@@ -194,6 +198,7 @@
 
 @code {
     [Parameter] public EventCallback GoToSettings { get; set; }
+    [Parameter] public EventCallback GoToPayslip { get; set; }
 
     ElementReference sheet;
     DotNetObjectReference<MonthView>? self;
@@ -227,6 +232,13 @@
     }
 
     public void Redraw() => StateHasChanged();
+
+    /// <summary>Opens a day from outside the calendar, on top of its own month.</summary>
+    Task Show(DateOnly date)
+    {
+        S.Month = date;
+        return Open(date);
+    }
 
     async Task Open(DateOnly date)
     {
@@ -279,11 +291,12 @@
         {
             var was = S.Now();
             S.State.Entries.RemoveAll(there.Contains);
+            S.State.FreeDays.Add(dates[0]);
             await S.Save();
             S.Say(S.T($"انمسح يوم {S.DayName(dates[0].DayOfWeek)} {dates[0]:d/M}.", $"Deleted {S.DayName(dates[0].DayOfWeek)} {dates[0]:d/M}."), was, "days");
             return;
         }
-        if ((there.FirstOrDefault() ?? Latest(dates[0])) is not { } pattern)
+        if ((there.FirstOrDefault() ?? S.State.Latest(dates[0])) is not { } pattern)
         {
             // No shift to copy yet, so ask for the hours.
             await Open(dates[0]);
@@ -291,12 +304,6 @@
         }
         // The clock is about to save this day by itself.
         if (await S.AddDays(dates.Where(d => !IsRunning(d)), pattern) is { } problem) S.Say(problem);
-    }
-
-    Entry? Latest(DateOnly date)
-    {
-        var shifts = S.State.Entries.Where(e => !e.IsDayOff).ToList();
-        return shifts.Where(e => e.Date <= date).MaxBy(e => e.Date) ?? shifts.MinBy(e => e.Date);
     }
 
     /// <summary>The month's first week may start in the month before, and its hours decide the weekly overtime.</summary>
@@ -309,10 +316,10 @@
         return S.T($"اشتغلت {days}؟ سجله كمان، لأنه من نفس الأسبوع وبيأثر على الإضافي.", $"Did you work {days}? Save that too: it is the same week and changes the overtime.");
     }
 
-    /// <summary>What the times on screen are worth, also before they are saved. Null for a new shift, a day off, or wrong times.</summary>
+    /// <summary>What the times on screen are worth, also before they are saved. Null for a day off, or wrong times.</summary>
     ShiftPay? PayOnScreen()
     {
-        if (saved is null or { IsDayOff: true } || dayOff || start is not { } from || end is not { } to || from == to) return null;
+        if (dayOff || start is not { } from || end is not { } to || from == to) return null;
         var entry = new Entry { Date = selected, Start = from, End = to, BreakMinutes = draft.BreakMinutes };
         // Only this week can change the rate.
         var near = S.State.Entries.Where(e => e != saved && Math.Abs(e.Date.DayNumber - selected.DayNumber) <= 7).Append(entry).ToList();
@@ -333,9 +340,16 @@
         another = false;
         saved = entry;
         openedDayOff = dayOff = entry?.IsDayOff == true;
-        var from = entry ?? Latest(selected) ?? new Entry();
-        draft = new() { Date = selected, Start = from.Start, End = from.End, BreakMinutes = entry is null && S.State is { PaidBreak: false, BreakLength: > 0 } ? S.State.UsualBreak(from.ToShift().End - from.ToShift().Start) : from.BreakMinutes };
+        Fill(entry ?? S.State.Latest(selected) ?? new Entry());
+        if (entry is not null) draft.BreakMinutes = entry.BreakMinutes;
         ShowDraft();
+    }
+
+    /// <summary>The hours of another shift, for a new one on this day.</summary>
+    void Fill(Entry from)
+    {
+        draft = new() { Date = selected, Start = from.Start, End = from.End, BreakMinutes = S.State is { PaidBreak: false, BreakLength: > 0 } ? S.State.UsualBreak(from.ToShift().End - from.ToShift().Start) : from.BreakMinutes };
+        (start, end) = (draft.Start, draft.End);
     }
 
     void ShowDraft() => (start, end, openedStart, openedEnd, openedBreak) = (draft.Start, draft.End, draft.Start, draft.End, draft.BreakMinutes);
@@ -371,6 +385,7 @@
     {
         var was = S.Now();
         if (!S.State.Entries.Remove(saved!)) return;
+        if (OnDay.Count == 0) S.State.FreeDays.Add(selected);
         await S.Save();
         S.Say(OnDay.Count > 0
             ? S.T($"انمسحت وردية {S.DayName(selected.DayOfWeek)} {selected:d/M} من {saved!.Start:HH:mm} لـ {saved.End:HH:mm}.", $"Deleted the {S.DayName(selected.DayOfWeek)} {selected:d/M} shift, {saved!.Start:HH:mm} to {saved.End:HH:mm}.")
@@ -390,8 +405,7 @@
         S.State.Entries.RemoveAll(e => e.Date == selected && (e.IsDayOff || draft.IsDayOff));
         S.State.Entries.Add(draft);
         await S.Save();
-        string what = dayOff ? S.T("إجازة مدفوعة", "paid day off") : S.T($"من {draft.Start:HH:mm} لـ {draft.End:HH:mm}", $"{draft.Start:HH:mm} to {draft.End:HH:mm}");
-        S.Say(S.T($"تسجل {S.DayName(selected.DayOfWeek)} {selected:d/M}: {what}.", $"Saved {S.DayName(selected.DayOfWeek)} {selected:d/M}: {what}."), before, "day");
+        S.Say(S.SavedDay(draft), before, "day");
         Edit(draft);
     }
 

@@ -380,9 +380,9 @@
         }
         if (r.Month is { } m) S.Month = m;
         // A slip that was already filled in can be brought back.
-        var was = S.Now() with { State = JsonSerializer.Deserialize<AppState>(S.Export())! };
+        var was = S.Now() with { State = JsonSerializer.Deserialize(S.Export(), StateJson.Default.AppState)! };
         var slip = S.State.SlipFor(S.Month);
-        bool replaces = slip.Gross > 0 || slip.Hours.Values.Any(h => h > 0);
+        bool replaces = slip.Filled;
         // What was not found stays as it was.
         if (r.Hours.Count > 0) slip.Hours = AppState.Percents.ToDictionary(p => p, p => r.Hours.GetValueOrDefault(p));
         if (r.Rate is { } rate) slip.Rate = rate;

@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
 using Android.App;
@@ -9,6 +10,7 @@ using Android.Provider;
 using Android.Views;
 using Android.Webkit;
 using Android.Widget;
+using Android.Window;
 using Java.Interop;
 using AndroidUri = Android.Net.Uri;
 
@@ -23,7 +25,7 @@ public class MainActivity : Activity
     const int ChooseFile = 1, SaveFile = 2;
 
     WebView? web;
-    View? top, bottom;
+    View? top, bottom, cover;
     IValueCallback? chosen;
     // On disk, because Android may stop the app while the person chooses where to save.
     string BackupFile => Path.Combine(CacheDir!.AbsolutePath, "backup.json");
@@ -55,6 +57,7 @@ public class MainActivity : Activity
         page.AddView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0));
         if (OperatingSystem.IsAndroidVersionAtLeast(35)) page.SetOnApplyWindowInsetsListener(new Bars(top, bottom));
         SetContentView(page);
+        if (OperatingSystem.IsAndroidVersionAtLeast(31)) Cover();
         web.LoadUrl(Site.Home);
     }
 
@@ -79,6 +82,27 @@ public class MainActivity : Activity
             .Create()!;
         ask.DismissEvent += (_, _) => Finish();
         ask.Show();
+    }
+
+    /// <summary>Android 12 and up starts an app with its icon, in this size. The same picture stays until the page is drawn, or an empty page would come between them.</summary>
+    [SupportedOSPlatform("android31.0")]
+    void Cover()
+    {
+        int size = (int)(160 * Resources!.DisplayMetrics!.Density);
+        var icon = new ImageView(this);
+        icon.SetImageResource(Resource.Mipmap.icon);
+        var picture = new FrameLayout(this);
+        picture.SetBackgroundResource(Resource.Color.page);
+        picture.AddView(icon, new FrameLayout.LayoutParams(size, size, GravityFlags.Center));
+        ((ViewGroup)Window!.DecorView).AddView(cover = picture);
+        // Something may keep the page from starting at all.
+        cover.PostDelayed(Uncover, 5000);
+        SplashScreen.SetOnExitAnimationListener(new AtOnce());
+    }
+
+    void Uncover()
+    {
+        if (cover is not null) cover.Visibility = ViewStates.Gone;
     }
 
     /// <summary>The colors around the page, for the light or the dark theme the phone has now.</summary>
@@ -256,6 +280,18 @@ public class MainActivity : Activity
         }
     }
 
+    /// <summary>Lets go of Android's start screen without its animation.</summary>
+    [SupportedOSPlatform("android31.0")]
+    class AtOnce : Java.Lang.Object, ISplashScreenOnExitAnimationListener
+    {
+        public void OnSplashScreenExit(SplashScreenView view) => view.Remove();
+    }
+
+    class Shown(Action then) : WebView.VisualStateCallback
+    {
+        public override void OnComplete(long request) => then();
+    }
+
     class Bars(View top, View bottom) : Java.Lang.Object, View.IOnApplyWindowInsetsListener
     {
         public WindowInsets OnApplyWindowInsets(View view, WindowInsets insets)
@@ -278,8 +314,16 @@ public class MainActivity : Activity
     /// <summary>What app.js can call, on a background thread.</summary>
     class Bridge(MainActivity app) : Java.Lang.Object
     {
+        /// <summary>The page has its first content. It takes a moment until that is on the screen.</summary>
+        [JavascriptInterface, Export("drawn")]
+        public void Drawn() => app.RunOnUiThread(() => app.web?.PostVisualStateCallback(0, new Shown(app.Uncover)));
+
         [JavascriptInterface, Export("taps")]
         public string Taps() => string.Join('\n', new Clock(app).Taps);
+
+        /// <summary>The big button, pressed before .NET was ready in the page. Kept like a tap on the widget.</summary>
+        [JavascriptInterface, Export("tap")]
+        public void Tap(string what) => new Clock(app).Tap(what, DateTime.Now);
 
         [JavascriptInterface, Export("tapSaved")]
         public void TapSaved() => new Clock(app).TapSaved();
@@ -307,6 +351,9 @@ public class MainActivity : Activity
 
         [JavascriptInterface, Export("share")]
         public void Share(string text) => app.RunOnUiThread(() => app.StartActivity(Intent.CreateChooser(new Intent(Intent.ActionSend).SetType("text/plain")!.PutExtra(Intent.ExtraText, text)!, (string?)null)));
+
+        [JavascriptInterface, Export("hasWidget")]
+        public bool HasWidget() => AppWidgetManager.GetInstance(app)!.GetAppWidgetIds(Widget.Component(app)) is { Length: > 0 };
 
         [JavascriptInterface, Export("addWidget")]
         public bool AddWidget()

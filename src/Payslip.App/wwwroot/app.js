@@ -68,9 +68,14 @@ function makeDraggable(el) {
     });
 }
 
+// Set when .NET is ready.
+let home;
+// Where a finger went down, while it is on the big button or the calendar, and when the last one left.
+let from = null, lifted = -50;
+
 // Holding the big button, holding a day and dragging over more days, and swiping to the next month.
-function listenForTouch(home) {
-    let from = null, timer, days = null, ignoreClick = false;
+function listenForTouch() {
+    let timer, days = null, ignoreClick = false;
     const dayAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-date]');
     const pick = day => { days.add(day.dataset.date); day.classList.add('held'); };
     const stop = () => {
@@ -105,9 +110,10 @@ function listenForTouch(home) {
         if (!from) return;
         const x = e.clientX - from.x, y = e.clientY - from.y, held = days, { calendar } = from;
         stop();
+        lifted = performance.now();
         ignoreClick = !!held;
         if (held?.size) home.invokeMethodAsync('HeldDays', [...held]);
-        else if (held) home.invokeMethodAsync('HeldClock');
+        else if (held) home ? home.invokeMethodAsync('HeldClock') : firstClock?.tap('rest');
         else if (calendar && Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) {
             ignoreClick = true;
             // Pulling the page aside brings the next month from the side where reading continues.
@@ -125,6 +131,86 @@ function listenForTouch(home) {
         e.stopPropagation();
         e.preventDefault();
     }, true);
+}
+
+const first = document.getElementById('first');
+let firstClock;
+
+// What the phone's clock shows, written as if it were UTC, because shifts are saved without a time zone.
+const wallClock = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+
+// .NET needs seconds to start on a slow phone, and most openings are for one tap. So the big button is drawn from what was
+// saved, and a tap on it is kept with its time, like one on the widget, until the app can save the shift.
+function drawFirstClock() {
+    const state = JSON.parse(app.load('payslip-state'));
+    // The welcome comes before the clock, and ?do= is a tap by itself.
+    if (!state?.Greeted || location.search) return;
+    const say = (arabic, english) => state.English ? english : arabic;
+    let working = state.WorkingSince, resting = state.RestingSince, tapped;
+    const count = tap => {
+        const [what, time] = tap.split(' ');
+        if (what === 'shift') [working, resting] = [working ? null : time, null];
+        else if (!working) resting = resting ? null : time;
+    };
+    app.widgetTaps().forEach(count);
+
+    [first.lang, first.dir] = say(['ar', 'rtl'], ['en', 'ltr']);
+    const circle = '<circle cx="100" cy="100" r="92" pathLength="100" />';
+    first.innerHTML = `<main class="loading"><div class="clock"><button type="button" class="dial">
+        <svg viewBox="0 0 200 200" aria-hidden="true">${circle + circle}</svg><bdi dir="ltr" class="time"></bdi><span></span><b></b></button>
+        <p role="status">${say('بحمّل الشهر…', 'Loading the month…')}</p></div></main>`;
+    const [button, arc, time, rest, action, note] = ['.dial', 'circle + circle', '.time', 'span', 'b', 'p'].map(name => first.querySelector(name));
+    const draw = () => {
+        const since = working ?? resting, seconds = since ? Math.max(0, Math.floor((wallClock() - new Date(since.slice(0, 19) + 'Z')) / 1000)) : 0;
+        // One by one, because a finger that holds the button has put a class of its own there.
+        button.classList.toggle('working', !!working);
+        button.classList.toggle('resting', !working && !!resting);
+        // The colors of overtime come with .NET, which knows the rules.
+        arc.setAttribute('class', working ? 'normal' : 'rest');
+        arc.setAttribute('stroke-dasharray', `${Math.min(100, seconds / 36 / (working ? 12 : 36))} 100`);
+        const clock = new Date(seconds * 1000).toISOString();
+        // The seconds have a style of their own on the app's clock.
+        time.innerHTML = since ? `${Math.floor(seconds / 3600)}:${clock.slice(14, 16)}<span class="tail">${clock.slice(16, 19)}</span>` : '';
+        rest.textContent = resting ? say('عطلة', 'Resting') : '';
+        action.textContent = working ? say('خلّص شغل', 'End my day') : say('بلش شغل', 'Start my day');
+    };
+    clearInterval(firstClock?.ticking);
+    firstClock = {
+        ticking: setInterval(draw, 1000),
+        tap(what) {
+            // One tap only, because what it did is not saved yet. A rest cannot start during work.
+            if (tapped || what === 'rest' && working) return;
+            const tap = `${what} ${wallClock().toISOString().slice(0, 19)}`;
+            // Fails when the phone is full, and then the button does not change.
+            app.tap(tap);
+            tapped = true;
+            const ending = what === 'shift' ? working : resting;
+            count(tap);
+            draw();
+            note.textContent = say('كبست الساعة', 'You tapped at') + ` ${tap.slice(-8, -3)}. ` + say('بحمّل الباقي…', 'Loading the rest…');
+            app.vibrate(!!ending);
+        },
+    };
+    button.onclick = () => firstClock.tap('shift');
+    // The widget can be used while the app is still loading.
+    app.backOnScreen = drawFirstClock;
+    draw();
+}
+
+// A break of one frame in the start of .NET, for the page to answer a finger. Its tap comes a moment after it left.
+async function pause() {
+    do await new Promise(go => document.hidden ? setTimeout(go) : requestAnimationFrame(() => setTimeout(go)));
+    while (from || performance.now() - lifted < 50);
+}
+
+// Shows the app that .NET drew meanwhile.
+async function showApp() {
+    await pause();
+    clearInterval(firstClock?.ticking);
+    // The button is already on the screen, so the page does not slide in.
+    document.querySelector('#app main').style.animation = 'none';
+    first.remove();
+    if (app.widgetTaps().length) app.backOnScreen();
 }
 
 const lib = name => new URL('lib/' + name, document.baseURI).href;
@@ -253,6 +339,7 @@ function rows(items) {
 // window.Android exists only inside the Android app, see src/Payslip.Android.
 window.app = {
     isNative: () => !!window.Android,
+    pause,
     offset: time => (time ? new Date(time) : new Date()).getTimezoneOffset(),
     // The Android app keeps its own copy, because the page's storage can reach the disk a few seconds late.
     load: key => window.Android?.load() ?? localStorage.getItem(key),
@@ -267,20 +354,24 @@ window.app = {
     // A message behind the open day was not read yet, and one under a finger is about to be undone.
     messageWaits: () => !!document.querySelector('dialog[open], .toast:active'),
     addWidget: () => window.Android.addWidget(),
-    widgetTaps: () => window.Android?.taps().split('\n').filter(Boolean) ?? [],
-    widgetTapSaved: () => window.Android.tapSaved(),
+    noWidget: () => window.Android?.hasWidget?.() === false,
+    // Taps that are not saved yet: on the widget, or on the big button before .NET was ready.
+    widgetTaps: () => (window.Android?.taps() ?? localStorage.getItem('payslip-taps') ?? '').split('\n').filter(Boolean),
+    widgetTapSaved: () => window.Android ? window.Android.tapSaved() : localStorage.setItem('payslip-taps', app.widgetTaps().slice(1).join('\n')),
+    tap: tap => window.Android ? window.Android.tap(tap.split(' ')[0]) : localStorage.setItem('payslip-taps', [...app.widgetTaps(), tap].join('\n')),
     showOnWidget: (working, resting, english, last) => window.Android?.show(working, resting, english, last),
-    ready(home) {
+    ready(dotnet) {
+        home = dotnet;
         app.backOnScreen = () => home.invokeMethodAsync('BackOnScreen');
         // Typing replaces the old number instead of adding to it.
         document.addEventListener('focusin', e => e.target.type === 'number' && e.target.select());
-        listenForTouch(home);
         // A number that is still being typed counts, even if the app is closed now.
         document.addEventListener('visibilitychange', () => document.hidden && document.activeElement?.blur());
         // Another tab saved something, and this one must not write its older copy over it.
         addEventListener('storage', e => e.key === 'payslip-state' && location.reload());
         makeDraggable(bubble());
         showBubble();
+        showApp();
     },
     openSheet(sheet, month) {
         // The Back button, Escape and a tap outside all close the day the same way: it is saved first.
@@ -313,8 +404,9 @@ window.app = {
     forgetQuery() {
         history.replaceState(null, '', location.pathname);
     },
-    vibrate() {
-        navigator.vibrate?.(40);
+    /** Once for a start, twice for an end. */
+    vibrate(ending) {
+        navigator.vibrate?.(ending ? [40, 90, 40] : 40);
     },
     async install() {
         if (installed) return 'installed';
@@ -359,3 +451,12 @@ window.app = {
         }
     },
 };
+
+listenForTouch();
+try {
+    drawFirstClock();
+} catch {
+    // Damaged data, or a browser that blocks saving. Both are told later.
+}
+// Android shows its start picture until this is on the screen. In another font the button has another size.
+document.fonts.ready.then(() => window.Android?.drawn?.());

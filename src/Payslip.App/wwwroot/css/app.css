@@ -125,6 +125,9 @@ button:active { transform: scale(.96); }
     .chosen .hello { display: none; }
 }
 
+/* What was drawn before .NET was ready goes away with one step, and the app is under it. */
+#first ~ #app { display: none; }
+
 /* The clock */
 .clock { display: flex; flex-direction: column; align-items: center; padding: .75rem 0 1.25rem; text-align: center; }
 .clock p { margin: .15rem 1rem; color: var(--muted); font-size: .9rem; }
@@ -153,6 +156,15 @@ button:active { transform: scale(.96); }
 .fix label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; margin: 0; }
 .fix input { width: max(8.5rem, 12ch); margin: 0; background: var(--card); }
 .fix .plain { margin: 0; }
+.fix .main { width: auto; min-height: 50px; margin: 0; padding: 0 1.4rem; }
+/* The last shift, which opens its day. Its height for the finger takes the empty space around it. */
+.clock > .plain { margin: -.65rem 1rem -.5rem; color: var(--muted); font-size: .9rem; }
+.clock > .plain b { color: var(--ink); }
+
+/* The next step, under the clock */
+div.ask { margin-bottom: .75rem; }
+.ask p { margin: 0; }
+.ask .main { margin-top: .6rem; }
 
 /* The month */
 .month { display: flex; align-items: center; justify-content: space-between; margin: -.4rem 0 .25rem; }
@@ -208,6 +220,7 @@ dialog::backdrop { background: rgb(5 9 14 / .55); }
 .choices button[aria-pressed=true] { font-weight: 700; }
 .week { flex-wrap: wrap; }
 .week button { flex: 1 0 22%; }
+.hours button { font-size: .85rem; }
 /* Three in a row, or fewer when the phone's text is large. */
 .times { display: flex; flex-wrap: wrap; align-items: end; gap: 0 .5rem; }
 .times label { flex: 1 1 12ch; min-width: 0; }
@@ -268,7 +281,8 @@ dd { margin: 0 0 .6rem; color: var(--muted); font-size: .92rem; }
 
 /* What was just saved, and the way back */
 .app:has(.held) .toast { opacity: 0; }
-.app:has(.toast) main { padding-bottom: calc(5rem + 5lh + env(safe-area-inset-bottom)); }
+/* Only a message that stays gets room of its own. When one that fades took its room away, the calendar moved under the finger. */
+.app:has(.stays) main { padding-bottom: calc(5rem + 5lh + env(safe-area-inset-bottom)); }
 .toast { position: fixed; z-index: 1; inset: auto .75rem calc(3.45rem + 1lh + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .25rem; max-width: 30.5rem; margin: auto; padding: .35rem .5rem .35rem .35rem; padding-inline: 1rem .35rem; color: var(--card); background: var(--ink); border-radius: 18px; animation: arrive .2s; transition: opacity .15s; }
 .toast p { flex: 1; margin: .4rem 0; font-size: .92rem; white-space: pre-line; }
 .toast :focus-visible { outline-color: currentColor; }

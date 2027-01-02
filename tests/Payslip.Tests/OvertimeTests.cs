@@ -278,6 +278,99 @@ public class OvertimeTests
         Assert.Equal("100%:42 125%:1", Pay(SixDay, [Net(Sunday, 9), .. SunToThu(7)[1..], Net(Friday, 6)]));
 
     [Fact]
+    public void WhatIsSavedIsTheSameWithoutReflection()
+    {
+        var state = Saved(Day(2, 22, 6));
+        (state.RestEnd, state.ShortDay, state.PaidBreak, state.WorkingSince) = (2800, DayOfWeek.Friday, false, Monday7);
+        state.OldRates.Add(new(new(2026, 10, 1), 48.5m));
+        state.Rests.Add(new(Monday7, Monday7.AddHours(36)));
+        state.FreeDays.Add(new(2026, 11, 3));
+        state.SlipFor(new(2026, 11, 1)).Hours[125] = 7.25m;
+        string json = System.Text.Json.JsonSerializer.Serialize(state, StateJson.Default.AppState);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(state), json);
+        Assert.Equal(json, System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonSerializer.Deserialize(json, StateJson.Default.AppState)!, StateJson.Default.AppState));
+        // Another app's file is not an empty backup.
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize("{}", StateJson.Default.AppState));
+    }
+
+    /// <summary>The days of November 2026 with nothing saved that are asked about at that moment. The 1st is a Sunday.</summary>
+    static string Asked(AppState state, int day, int hour = 12) => string.Join(' ', state.ForgottenDays(new(2026, 11, day, hour, 0, 0)).Select(d => d.Day));
+
+    static Entry[] Weekdays(int to, params int[] except) =>
+        [.. Enumerable.Range(1, to).Where(d => new DateOnly(2026, 11, d).DayOfWeek < DayOfWeek.Friday && !except.Contains(d)).Select(d => Day(d, 7, 16))];
+
+    [Fact]
+    public void ForgottenDays_AreWorkdaysWithNothingSaved()
+    {
+        Assert.Equal("", Asked(Saved(), 6));
+        Assert.Equal("3 5", Asked(Saved(Day(1, 7, 16), Day(2, 7, 16), Day(4, 7, 16)), 7));
+        // Today is not over, and two weeks ago nobody remembers the hours.
+        Assert.Equal("15 24", Asked(Saved(Weekdays(26, 3, 15, 24)), 29));
+        // Fridays were worked, whatever the terms say.
+        Assert.Equal("20", Asked(Saved([.. Weekdays(19), Day(6, 7, 12), Day(13, 7, 12)]), 22));
+        var running = Saved(Weekdays(4));
+        running.WorkingSince = new(2026, 11, 5, 7, 0, 0);
+        Assert.Equal("", Asked(running, 6));
+    }
+
+    [Fact]
+    public void ForgottenDays_NightShiftIsAskedAboutAfterItsEnd()
+    {
+        var nights = Saved(Day(1, 22, 6), Day(2, 22, 6));
+        Assert.Equal("", Asked(nights, 4, 5));
+        Assert.Equal("3", Asked(nights, 4, 6));
+        nights.Rests.Add(new(new(2026, 11, 3, 6, 0, 0), new(2026, 11, 4, 20, 0, 0)));
+        Assert.Equal("", Asked(nights, 4, 6));
+    }
+
+    [Fact]
+    public void ForgottenDays_StopsWhenItsGuessesAreWrong()
+    {
+        // Every second week three days, and never the same ones.
+        var mixed = Saved(Day(1, 7, 16), Day(3, 7, 16), Day(5, 7, 16), Day(9, 7, 16), Day(11, 7, 16), Day(15, 7, 16), Day(17, 7, 16), Day(19, 7, 16), Day(23, 7, 16), Day(25, 7, 16));
+        mixed.FreeDays = [new(2026, 11, 2), new(2026, 11, 4)];
+        Assert.Equal("", Asked(mixed, 27));
+
+        // A week off is no reason to stop.
+        var back = Saved([.. Weekdays(12), Day(22, 7, 16), Day(24, 7, 16)]);
+        Assert.Equal("15 16 17 18 19 23", Asked(back, 25));
+        back.FreeDays = [.. Enumerable.Range(15, 5).Select(d => new DateOnly(2026, 11, d))];
+        Assert.Equal("23", Asked(back, 25));
+    }
+
+    [Fact]
+    public void Kinds_AreTheNearestShiftOfEachKind()
+    {
+        var state = Saved(Day(1, 7, 16), Day(2, 16, 1), Day(3, 23, 7), Day(4, 6, 15), Day(12, 1, 9));
+        Assert.Equal("6 23 16", string.Join(' ', state.Kinds(new(2026, 11, 7)).Select(e => e.Start.Hour)));
+        Assert.Equal("7 16 23", string.Join(' ', state.Kinds(new(2026, 10, 30)).Select(e => e.Start.Hour)));
+        Assert.Empty(state.Kinds(new(2027, 2, 1)));
+    }
+
+    [Fact]
+    public void PayslipDue_IsLastMonthUntilItIsEnteredOrPutOff()
+    {
+        DateOnly november = new(2026, 11, 1), december = new(2026, 12, 1);
+        var state = Saved(Weekdays(26));
+        Assert.Null(state.PayslipDue(new(2026, 11, 30)));
+        Assert.Equal(november, state.PayslipDue(december));
+        state.PayslipNotYet(december);
+        Assert.Null(state.PayslipDue(new(2026, 12, 9)));
+        Assert.Equal(november, state.PayslipDue(new(2026, 12, 10)));
+        state.PayslipNotYet(new(2026, 12, 10));
+        Assert.Null(state.PayslipDue(new(2026, 12, 31)));
+
+        state.PayslipLater = null;
+        // Looking at a month makes an empty payslip for it.
+        state.SlipFor(november);
+        Assert.Equal(november, state.PayslipDue(december));
+        state.SlipFor(november).Gross = 9000;
+        Assert.Null(state.PayslipDue(december));
+        // Half a month of shifts cannot be compared.
+        Assert.Null(Saved(Day(15, 7, 16)).PayslipDue(december));
+    }
+
+    [Fact]
     public void AddTaps_SavesAShiftTheAppHasNotSeen()
     {
         var state = Saved(Day(2, 7, 16));

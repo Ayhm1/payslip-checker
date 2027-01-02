@@ -11,6 +11,8 @@ month with weeks that cross into it, and compares the result with the payslip.
 - **First open:** choose Arabic or English, enter the hourly pay, and start.
 - **Clock:** one tap starts the day, the next one ends it and saves the shift. The Android app has a home screen widget that
   does the same without opening the app, and shows the month's pay and when overtime starts.
+- **Next step:** under the clock the app asks one thing at most, such as a workday with nothing saved, or last month's payslip. It sends
+  no notifications.
 - **Repeat:** save the same shift on many days at once.
 - **Reader:** choose a photo or PDF of a payslip or an hours sheet. It is read on the phone and never uploaded.
 - **Letter:** if the payslip is short, a message to payroll is ready in Hebrew, with the hours that differ.
