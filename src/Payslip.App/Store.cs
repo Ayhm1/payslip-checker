@@ -38,6 +38,8 @@ public class Store(IJSRuntime js)
         get => Unsaved ? T("ما انحفظ، يمكن التلفون مليان. فضّي مساحة وجرّب كمان مرة قبل ما تسكّر.", "Not saved, the phone may be full. Free some space and try again before you close the app.") : field;
         set
         {
+            // No message before and none now, so a tap does not draw everything one time more.
+            if (value is null && Notice is null) return;
             field = value;
             NeedsReading = false;
             Changed?.Invoke();
