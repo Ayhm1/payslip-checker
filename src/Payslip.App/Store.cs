@@ -356,7 +356,7 @@ public class Store(IJSRuntime js)
         if ((State.WorkingSince ?? State.RestingSince) is not { } old) return Task.CompletedTask;
         if (AppState.MovedStart(old, time, now, State.WorkingSince is null) is not { } moved)
         {
-            Say(T($"الساعة {time:HH:mm} لسا ما إجت. حط وقت قبل هلأ.", $"{time:HH:mm} has not come yet. Set a time before now."));
+            Say(NotYet(time));
             return Task.CompletedTask;
         }
         if (UndoFrom != "clock") Say(null);
@@ -369,6 +369,8 @@ public class Store(IJSRuntime js)
         else State.RestingSince = moved;
         return Save();
     }
+
+    public string NotYet(TimeOnly time) => T($"الساعة {time:HH:mm} لسا ما إجت. حط وقت قبل هلأ.", $"{time:HH:mm} has not come yet. Set a time before now.");
 
     public Task CancelClock()
     {

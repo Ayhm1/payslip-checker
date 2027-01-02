@@ -138,6 +138,7 @@ button:active { transform: scale(.96); }
 .fix label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; margin: 0; }
 .fix input { width: max(8.5rem, 12ch); margin: 0; background: var(--card); }
 .fix .plain { margin: 0; }
+.fix .main { width: auto; min-height: 50px; margin: 0; padding: 0 1.4rem; }
 /* The last shift, which opens its day. Its height for the finger takes the empty space around it. */
 .clock > .plain { margin: -.65rem 1rem -.5rem; color: var(--muted); font-size: .9rem; }
 .clock > .plain b { color: var(--ink); }

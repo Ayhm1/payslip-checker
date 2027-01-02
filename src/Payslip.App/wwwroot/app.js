@@ -179,10 +179,11 @@ function drawFirstClock() {
             // Fails when the phone is full, and then the button does not change.
             app.tap(tap);
             tapped = true;
+            const ending = what === 'shift' ? working : resting;
             count(tap);
             draw();
             note.textContent = say('كبست الساعة', 'You tapped at') + ` ${tap.slice(-8, -3)}. ` + say('بحمّل الباقي…', 'Loading the rest…');
-            app.vibrate();
+            app.vibrate(!!ending);
         },
     };
     button.onclick = () => firstClock.tap('shift');
@@ -396,8 +397,9 @@ window.app = {
     forgetQuery() {
         history.replaceState(null, '', location.pathname);
     },
-    vibrate() {
-        navigator.vibrate?.(40);
+    /** Once for a start, twice for an end. */
+    vibrate(ending) {
+        navigator.vibrate?.(ending ? [40, 90, 40] : 40);
     },
     async install() {
         if (installed) return 'installed';

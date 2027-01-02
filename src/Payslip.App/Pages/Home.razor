@@ -115,7 +115,7 @@
             await JS.InvokeVoidAsync("app.forgetQuery");
             if (address.EndsWith("?do=shift")) await S.ToggleShift(S.Time);
             else if (address.EndsWith("?do=rest")) await S.ToggleRest(S.Time);
-            await JS.InvokeVoidAsync("app.vibrate");
+            await JS.InvokeVoidAsync("app.vibrate", S.State is { WorkingSince: null, RestingSince: null });
         }
         await S.ReadWidget();
         loaded = true;

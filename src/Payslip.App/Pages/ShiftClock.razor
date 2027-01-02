@@ -37,21 +37,17 @@
         var length = now - since!.Value;
         var part = live?.Parts[^1];
         int taken = live?.Shift.BreakMinutes ?? 0;
-        @if (part?.Percent > 100)
+        @if (part?.Percent > 100 && length <= AppState.LongShift)
         {
             <p>@S.T("هلأ ساعتك بتنحسب", "Now at") <b><bdi dir="ltr">@part.Percent%</bdi></b>: @S.PartReason(part)</p>
         }
-        @if (length > TimeSpan.FromHours(24))
+        @if (length > AppState.LongShift)
         {
-            <p>@S.T("مرّ أكتر من 24 ساعة، فالوردية ما رح تتسجل لحالها. سجلها من التقويم، وبعدها اكبس «إلغاء».", "A shift over 24 hours cannot be saved from here. Add it in the calendar, then tap Cancel.")</p>
+            <p><b>@S.T("نسيت العدّاد شغال؟", "Forgot the clock?")</b> @S.T("حط الساعة اللي خلّصت فيها.", "Set the time your day ended.")</p>
         }
         else if (live is null && length >= TimeSpan.FromMinutes(1))
         {
             <p>@S.T("في وردية تانية مسجلة بنفس الوقت، فهاي ما رح تتسجل. عدّل المسجلة من التقويم.", "There is already a shift at this time, so this one will not be saved. Change the saved one in the calendar.")</p>
-        }
-        else if (length > AppState.LongShift)
-        {
-            <p>@S.T("نسيت العدّاد شغال؟ اكبس «خلّص شغل»، وبعدها عدّل وقت النهاية من التقويم.", "Forgot the clock? End the day, then change the end in the calendar.")</p>
         }
         else
         {
@@ -79,6 +75,11 @@
     {
         <div class="fix">
             <label>@(begun.Date == now.Date ? S.T("بلشت الساعة", "Started at") : S.T($"بلشت {S.DayName(begun.DayOfWeek)} {begun:d/M}", $"Started {S.DayName(begun.DayOfWeek)} {begun:d/M}")) <input type="time" @key="refused" value="@begun.ToString("HH:mm")" @onchange="Move" /></label>
+            @if (working && now - begun > AppState.LongShift)
+            {
+                <label>@S.T("خلّصت الساعة", "Ended at") <input type="time" @ref="endField" value="@((ended ?? UsualEnd(begun))?.ToString("HH:mm"))" @onchange="e => ended = TimeOnly.TryParse(e.Value?.ToString(), out var time) ? time : null" /></label>
+                <button type="button" class="main" @onclick="() => End(begun)">@S.T("سجلها", "Save it")</button>
+            }
             <button type="button" class="plain" @onclick="S.CancelClock">@S.T("إلغاء", "Cancel")</button>
         </div>
     }
@@ -137,24 +138,58 @@
     async Task Shift()
     {
         if (S.TooSoon()) return;
-        var day = S.State.WorkingSince ?? S.Time;
+        var day = S.State.WorkingSince;
+        // A day of over 24 hours cannot be saved, so it is not thrown away with a tap either. It needs its real end.
+        if (S.Time - day > TimeSpan.FromHours(24))
+        {
+            await endField.FocusAsync();
+            return;
+        }
         await S.ToggleShift(S.Time);
-        await Done(day);
+        await Done(day ?? S.Time, day is not null);
     }
 
     public async Task ToggleRest()
     {
         if (S.TooSoon()) return;
+        bool ending = S.State.RestingSince is not null;
         await S.ToggleRest(S.Time);
-        await Done(S.Time);
+        await Done(S.Time, ending);
     }
 
-    /// <summary>Shows the month in which it was saved.</summary>
-    async Task Done(DateTime day)
+    /// <summary>Shows the month in which it was saved. An end feels different from a start, also without looking.</summary>
+    async Task Done(DateTime day, bool ending)
     {
         S.Month = DateOnly.FromDateTime(day);
+        ended = null;
         Refresh();
-        await JS.InvokeVoidAsync("app.vibrate");
+        await JS.InvokeVoidAsync("app.vibrate", ending);
+    }
+
+    ElementReference endField;
+    TimeOnly? ended;
+
+    /// <summary>When the last shift of this kind ended. Only a suggestion in the field, and empty when there was none.</summary>
+    TimeOnly? UsualEnd(DateTime start) => S.State.Kinds(DateOnly.FromDateTime(start)).Find(k => AppState.SameKind(k.Start, TimeOnly.FromDateTime(start)))?.End;
+
+    /// <summary>Ends a day that was left running, at the hour that was set: the first one after the start.</summary>
+    async Task End(DateTime start)
+    {
+        if ((ended ?? UsualEnd(start)) is not { } time)
+        {
+            await endField.FocusAsync();
+            return;
+        }
+        if (S.TooSoon()) return;
+        var end = start.Date + time.ToTimeSpan();
+        if (end <= start) end = end.AddDays(1);
+        if (end > S.Time)
+        {
+            S.Say(S.NotYet(time));
+            return;
+        }
+        await S.ToggleShift(end);
+        await Done(start, true);
     }
 
     async Task Move(ChangeEventArgs e)
