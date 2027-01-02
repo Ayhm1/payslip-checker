@@ -1,0 +1,9 @@
+{
+  "description": "Only names the versions of the files in this folder, so that GitHub can warn when a hole is found in one of them. Nothing is installed from here: for a new version, replace the files too.",
+  "private": true,
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
+  }
+}
