@@ -8,7 +8,8 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: nuget
-    directories: ["/src/*", "/tests/*"]
+    # Not the Android project: it has no packages of its own, and Dependabot cannot restore it.
+    directories: ["/src/Payslip.App", "/tests/Payslip.Tests"]
     schedule:
       interval: monthly
     groups:
