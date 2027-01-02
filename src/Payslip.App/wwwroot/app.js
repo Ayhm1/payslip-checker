@@ -264,6 +264,11 @@ window.app = {
             if (!window.Android) throw e;
         }
     },
+    // "Delete all data" means this too: whatever else is kept here, such as data that could not be read, and the last photo.
+    forget() {
+        for (const key of Object.keys(localStorage)) if (key.startsWith('payslip-') && key !== 'payslip-state') localStorage.removeItem(key);
+        window.Android?.forgetPhoto?.();
+    },
     // A message behind the open day was not read yet, and one under a finger is about to be undone.
     messageWaits: () => !!document.querySelector('dialog[open], .toast:active'),
     addWidget: () => window.Android.addWidget(),
@@ -360,6 +365,8 @@ window.app = {
             // A phone can have a network and still no internet, so ask for a file of the reader itself.
             const reader = await fetch(lib(isPdf ? 'pdf.worker.min.mjs' : 'heb.traineddata')).then(r => r.ok, () => false);
             return { problem: reader ? 'unreadable' : 'offline' };
+        } finally {
+            window.Android?.forgetPhoto?.();
         }
     },
 };

@@ -33,6 +33,8 @@ public class MainActivity : Activity
     {
         base.OnCreate(state);
         PhotoProvider.FileFor(this).Delete();
+        // Left behind when the app was killed while the person chose where to save.
+        if (state is null) File.Delete(BackupFile);
         if (WebViewTooOld())
         {
             AskForUpdate();
@@ -42,6 +44,9 @@ public class MainActivity : Activity
         web = new WebView(this);
         web.Settings.JavaScriptEnabled = true;
         web.Settings.DomStorageEnabled = true;
+        // The page comes from the APK only. Up to Android 10 it could also open files of the phone.
+        web.Settings.AllowFileAccess = false;
+        web.Settings.AllowContentAccess = false;
         web.SetWebViewClient(new Site(this));
         web.SetWebChromeClient(new Chooser(this));
         web.AddJavascriptInterface(new Bridge(this), "Android");
@@ -58,12 +63,12 @@ public class MainActivity : Activity
         web.LoadUrl(Site.Home);
     }
 
-    /// <summary>Before version 95 a web view cannot start .NET, and the page would say "Loading" forever. None at all when it is turned off.</summary>
+    /// <summary>Before version 97 a web view cannot start .NET under the page's security policy. None at all when it is turned off.</summary>
     bool WebViewTooOld()
     {
         if (WebView.CurrentWebViewPackage is null) return true;
         var chrome = Regex.Match(WebSettings.GetDefaultUserAgent(this) ?? "", @"Chrome/(\d+)");
-        return chrome.Success && int.Parse(chrome.Groups[1].Value) < 95;
+        return chrome.Success && int.Parse(chrome.Groups[1].Value) < 97;
     }
 
     void AskForUpdate()
@@ -186,13 +191,13 @@ public class MainActivity : Activity
             chosen?.OnReceiveValue(file is null ? null : new[] { file });
             chosen = null;
         }
-        else if (request == SaveFile && result == Result.Ok && data?.Data is { } target)
+        else if (request == SaveFile)
         {
             try
             {
+                if (result != Result.Ok || data?.Data is not { } target) return;
                 byte[] text = File.ReadAllBytes(BackupFile);
                 using (var file = ContentResolver!.OpenOutputStream(target, "wt")!) file.Write(text);
-                File.Delete(BackupFile);
                 Toast.MakeText(this, new Clock(this).Text("انحفظت النسخة.", "Backup saved."), ToastLength.Short)!.Show();
             }
             catch (Exception e)
@@ -200,6 +205,11 @@ public class MainActivity : Activity
                 // The place can belong to any app, a cloud drive for example, and each fails in its own way.
                 global::Android.Util.Log.Warn("Payslip", e.ToString());
                 Say("ما انحفظت النسخة. جرب مكان تاني.", "Backup not saved. Try another place.");
+            }
+            finally
+            {
+                // Saved or not, it holds everything the person entered.
+                File.Delete(BackupFile);
             }
         }
     }
@@ -300,6 +310,10 @@ public class MainActivity : Activity
             }
             File.Move(app.StateFile + ".new", app.StateFile, overwrite: true);
         }
+
+        /// <summary>The page has read the photo, or everything is being deleted.</summary>
+        [JavascriptInterface, Export("forgetPhoto")]
+        public void ForgetPhoto() => PhotoProvider.FileFor(app).Delete();
 
         [JavascriptInterface, Export("save")]
         public void Save(string name, string text) => app.RunOnUiThread(() => app.AskWhereToSave(name, text));

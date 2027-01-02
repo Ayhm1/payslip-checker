@@ -470,13 +470,15 @@ public class Store(IJSRuntime js)
         return Save();
     }
 
-    public Task Clear()
+    public async Task Clear()
     {
         var was = Now();
         State = new AppState { English = State.English, Greeted = true };
+        await js.InvokeVoidAsync("app.forget");
+        DamagedData = false;
         Say(T("انمسح كل شي.", "Everything was deleted."), was, "all");
         NeedsReading = true;
-        return Save();
+        await Save();
     }
 
     void Use(string json)
