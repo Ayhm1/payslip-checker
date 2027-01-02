@@ -1,0 +1,27 @@
+@* A number that rolls when it changes: up when it grew, down when it shrank. The number itself stays plain text, for screen readers and for copying. type.css hides it and draws the digits over it. *@
+<span class="rolling @(down ? "down" : "")">@text[..^Tail]<span class="tail">@text[^Tail..]</span><span class="drawn" aria-hidden="true">@for (int i = 0; i < text.Length; i++)
+{
+    // Counted from the end, so the units stay the units when the number gets longer.
+    int place = text.Length - i;
+    char now = text[i], before = place <= was.Length ? was[^place] : ' ';
+    bool rolls = char.IsDigit(now) && now != before;
+    <i @key="(place, now, before)" class="@(place <= Tail ? "tail" : "") @(now == ':' ? "colon" : "")" data-from="@(rolls ? $"{before}" : null)" data-to="@now"></i>
+}</span></span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    /// <summary>How many of the last characters matter less and are drawn smaller: the seconds, or the agorot.</summary>
+    [Parameter] public int Tail { get; set; }
+
+    string text = "", was = "";
+    bool down;
+
+    protected override void OnParametersSet()
+    {
+        if (Text == text) return;
+        // The first number is just there. Only a change rolls.
+        was = text == "" ? Text : text;
+        text = Text;
+        down = text.Length == was.Length ? string.CompareOrdinal(text, was) < 0 : text.Length < was.Length;
+    }
+}

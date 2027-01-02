@@ -1,5 +1,7 @@
-@font-face { font-family: Alexandria; src: url(../fonts/arabic.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
-@font-face { font-family: Alexandria; src: url(../fonts/latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
+/* One family out of three files, so Arabic, English, Hebrew and numbers can share a line. All three must name the same weights, or Chrome uses only one of them. fonts/README.md tells how they were made. */
+@font-face { font-family: Readex; src: url(../fonts/latin.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: Readex; src: url(../fonts/arabic.woff2) format("woff2"); font-weight: 400 800; font-display: swap; size-adjust: 108%; unicode-range: U+0600-06FF; }
+@font-face { font-family: Readex; src: url(../fonts/numbers.woff2) format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0025, U+002B-003A, U+00D7, U+0590-05FF, U+20AA, U+2212; }
 
 /* Color has one job here: amber is work, violet is a night shift, teal is rest, coral is overtime. The rest is ink on paper. */
 /* Not light-dark(), which needs Chrome 123. A phone that does not update its web view would show no colors at all. */
@@ -46,7 +48,7 @@
 * { box-sizing: border-box; }
 /* A field that gets the focus must not end up under the bar. */
 html { scroll-padding-bottom: 6rem; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 Alexandria, system-ui, sans-serif; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 Readex, system-ui, sans-serif; }
 /* The Android app makes the letters larger, but not rem or em. ch and lh do follow the letters, so what must grow with them uses those. */
 main, nav { container-type: inline-size; }
 main { max-width: 32rem; margin: auto; padding: .75rem .75rem calc(4.95rem + 1lh + env(safe-area-inset-bottom)); }
@@ -92,7 +94,7 @@ button:active { transform: scale(.96); }
 .languages { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .languages button { min-height: 64px; font-size: 1.15rem; font-weight: 700; color: var(--on-work); background: var(--work); border: 0; border-radius: 20px; }
 .welcome .wage { flex-wrap: wrap; padding: .75rem 1rem; text-align: start; background: var(--card); border-radius: 20px; }
-.welcome .wage input { flex: 1; max-width: max(9rem, 5.3ch); }
+.welcome .wage input { flex: 1; max-width: max(9rem, 5.5ch); }
 .welcome .note { margin: .75rem 0 0; }
 .welcome .error { margin: .75rem 0 0; color: var(--bad); }
 .welcome .plain { width: auto; margin: .75rem 0 0; color: var(--muted); }
@@ -111,7 +113,7 @@ button:active { transform: scale(.96); }
 .clock { display: flex; flex-direction: column; align-items: center; padding: .75rem 0 1.25rem; text-align: center; }
 .clock p { margin: .15rem 1rem; color: var(--muted); font-size: .9rem; }
 .clock p b { color: var(--ink); }
-.dial { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(82vw, 22ch, 26rem); aspect-ratio: 1; margin-bottom: .75rem; color: var(--on-work); background: var(--card); isolation: isolate; border: 0; border-radius: 50%; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform .2s; }
+.dial { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(82vw, 24.5ch, 26rem); aspect-ratio: 1; margin-bottom: .75rem; color: var(--on-work); background: var(--card); isolation: isolate; border: 0; border-radius: 50%; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform .2s; }
 /* The amber is a layer of its own, so it can shrink away when the clock starts and grow back when it ends. */
 .dial::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 42%, #ffc454, var(--work) 70%); border-radius: 50%; transition: transform .25s cubic-bezier(.2, .8, .3, 1), opacity .15s; }
 .dial.working::before, .dial.resting::before { transform: scale(.3); opacity: 0; }
@@ -133,7 +135,7 @@ button:active { transform: scale(.96); }
 .pill + fieldset { margin-top: 1rem; }
 .fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; margin-top: .5rem; }
 .fix label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; margin: 0; }
-.fix input { width: max(8.5rem, 12ch); margin: 0; background: var(--card); }
+.fix input { width: max(8.5rem, 13.3ch); margin: 0; background: var(--card); }
 .fix .plain { margin: 0; }
 
 /* The month */
@@ -192,13 +194,13 @@ dialog::backdrop { background: rgb(5 9 14 / .55); }
 .week button { flex: 1 0 22%; }
 /* Three in a row, or fewer when the phone's text is large. */
 .times { display: flex; flex-wrap: wrap; align-items: end; gap: 0 .5rem; }
-.times label { flex: 1 1 12ch; min-width: 0; }
-.times label:last-child { flex: 1 1 7ch; }
+.times label { flex: 1 1 13.3ch; min-width: 0; }
+.times label:last-child { flex: 1 1 7.8ch; }
 .rests { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--sunk); }
 .letter blockquote { margin: 0 0 1rem; padding: .75rem 1rem; white-space: pre-line; background: var(--sunk); border-radius: 16px; }
 .receipt { margin: .75rem 0; }
 dialog .receipt { padding: .5rem 1rem; background: var(--sunk); border-radius: 16px; }
-.receipt div { display: grid; grid-template-columns: 1fr auto 9ch; align-items: baseline; gap: .75rem; padding: .4rem 0; font-size: .92rem; }
+.receipt div { display: grid; grid-template-columns: 1fr auto 10ch; align-items: baseline; gap: .75rem; padding: .4rem 0; font-size: .92rem; }
 .receipt bdi:last-child { text-align: end; font-weight: 600; }
 .receipt .sum { grid-template-columns: 1fr auto; padding-top: .6rem; font-size: 1.05rem; font-weight: 700; border-top: 1px solid var(--edge); }
 
@@ -208,7 +210,7 @@ input, select { display: block; width: 100%; min-height: 50px; margin-top: .25re
 ::placeholder { color: var(--muted); opacity: .9; }
 .wage { display: flex; align-items: center; gap: .6rem; margin: .75rem 0 0; }
 .wage span { margin-inline-start: auto; font-size: 1.6rem; font-weight: 700; }
-.wage input { width: 8rem; min-width: 5.3ch; margin: 0; font-size: 1.6rem; font-weight: 700; }
+.wage input { width: 8rem; min-width: 5.5ch; margin: 0; font-size: 1.6rem; font-weight: 700; }
 .hero .total { margin: 0; font-size: 2.4rem; font-weight: 800; line-height: 1.25; }
 .hero .short { color: var(--bad); }
 .verdict { font-weight: 700; }
@@ -286,7 +288,7 @@ nav [aria-current] svg { stroke-width: 2.4; }
 }
 
 /* A narrow phone, or large letters. */
-@container (width < 27ch) {
+@container (width < 30ch) {
     .receipt div:not(.sum) { grid-template-columns: 1fr auto; row-gap: 0; }
     .receipt div:not(.sum) span { grid-column: 1 / -1; }
     tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--sunk); }
@@ -295,7 +297,7 @@ nav [aria-current] svg { stroke-width: 2.4; }
     td:nth-child(n) { width: auto; }
     th:first-child { grid-column: 1 / -1; padding-bottom: 0; }
 }
-@container (width < 21ch) {
+@container (width < 23.3ch) {
     .dial .time { font-size: 1.7rem; }
     .dial.working b, .dial.resting b { font-size: .8rem; }
     .wage { flex-wrap: wrap; }
@@ -307,7 +309,7 @@ nav [aria-current] svg { stroke-width: 2.4; }
     .legend b:nth-child(n) { margin: 0; }
     [type=datetime-local] { font-size: .8rem; }
 }
-@container (width < 18ch) {
+@container (width < 20ch) {
     .hello b { font-size: 35px; }
     .chosen .hello b { font-size: 22px; }
     .languages button { font-size: .95rem; }
