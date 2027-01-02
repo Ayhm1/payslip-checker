@@ -123,10 +123,20 @@ public class Widget : AppWidgetProvider
         }
         // Two lines mean that a shift was not saved and the app has to be opened, so nothing stands beside them.
         if (clock.Last.Contains('\n')) return new(clock.Last, "", "", "");
-        if (hours == "") return new(clock.Last != "" ? clock.Last : clock.Text("اكبس لما تبلش شغل", "Tap when you start work"), "", "", "");
-        string brief = clock.Last.Split(':', '،', ',')[0];
-        return money != "" ? new(clock.Text("هالشهر قبل الضريبة", "This month before tax"), money, clock.Last, counted) { BriefLabel = clock.Text("هالشهر قبل الضريبة", "This month"), BriefDetail = brief }
-            : new(clock.Text("ساعات هالشهر", "Hours this month"), hours, clock.Last, "") { BriefDetail = brief };
+        string last = Question(clock, state, now) ?? clock.Last;
+        if (hours == "") return new(last != "" ? last : clock.Text("اكبس لما تبلش شغل", "Tap when you start work"), "", "", "");
+        string brief = last.Split(':', '،', ',')[0];
+        return money != "" ? new(clock.Text("هالشهر قبل الضريبة", "This month before tax"), money, last, counted) { BriefLabel = clock.Text("هالشهر قبل الضريبة", "This month"), BriefDetail = brief }
+            : new(clock.Text("ساعات هالشهر", "Hours this month"), hours, last, "") { BriefDetail = brief };
+    }
+
+    /// <summary>What the app asks under its clock, in place of the last shift. Not in the hour after a shift, when people look whether it was saved.</summary>
+    static string? Question(Clock clock, AppState? state, DateTime now)
+    {
+        if (state is null || state.Entries.Any(e => !e.IsDayOff && e.ToShift().End is var end && end <= now && now - end < TimeSpan.FromHours(1))) return null;
+        return state.ForgottenDays(now) is [var day, ..] days
+            ? days.Count == 1 ? $"{Day(clock, day.ToDateTime(default))} {day:d/M} " + clock.Text("مش مسجل", "is not saved") : clock.Text($"{Arabic.Days(days.Count)} مش مسجلين", $"{days.Count} days are not saved")
+            : state.PayslipDue(DateOnly.FromDateTime(now)) is null ? null : clock.Text("وصلت القسيمة؟", "Did the payslip come?");
     }
 
     static string Day(Clock clock, DateTime t) => clock.Text(ArabicDays[(int)t.DayOfWeek], $"{t:ddd}");
