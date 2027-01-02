@@ -20,13 +20,54 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # The colors branch has the test with a date of its own. The rest looks at the letters on the phone.
+      - run: |
+          git fetch -q --depth 1 origin claude/project-thread-mnctig
+          git show FETCH_HEAD:tests/android.sh > tests/android.sh
+          cat > tests/letters.sh <<'E'
+          source <(sed '/^adb install/,$d' tests/android.sh); set +e
+          film() { adb shell screenrecord --size 720x1600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4 & sleep 2; }
+          end() { wait; adb pull /sdcard/$1.mp4 out/shots/f-$1.mp4 > /dev/null; }
+          scale() { adb shell settings put system font_scale $1; adb shell am force-stop $app; open; find_text 'شغل'; sleep 2; }
+          root; adb shell cmd uimode night no; adb shell settings put global auto_time 0
+          echo "WebView: $(adb shell dumpsys package com.google.android.webview | grep -m1 versionName)"
+          echo "Animations in the test above: $(adb shell settings get global animator_duration_scale)"
+          adb shell settings put global animator_duration_scale 1
+          adb shell pm clear $app; adb shell date 020907002027.10
+          open; find_text 'English'; sleep 1; shot f-01-welcome
+          tap 'عربي'; find_text 'أجر الساعة'; sleep 1; shot f-02-pay
+          tap 'أجر الساعة'; adb shell input text 52; adb shell input keyevent 66
+          at=$(find_text 'بلش شغل'); sleep 2; shot f-03-ready
+          film start 9; adb shell input tap $at; end start; shot f-04-working
+          adb shell date 020916052027.30; sleep 3; shot f-05-overtime
+          film finish 14; adb shell input tap $at; sleep 4; adb shell input tap 540 2240; sleep 2; adb shell input tap 900 2240; end finish; shot f-06-saved
+          film hold 8; adb shell input swipe $at $at 1500; end hold; shot f-07-rest
+          adb shell input swipe $at $at 1500; sleep 12
+          adb shell input swipe 500 1800 500 900; sleep 2; tap 'الثلاثاء 9,'; sleep 2; shot f-08-day; adb shell input keyevent BACK; sleep 1
+          adb shell input tap 540 2240; sleep 2; shot f-09-payslip
+          adb shell input tap 150 2240; sleep 2; shot f-10-terms
+          for s in 1.3 2.0; do
+            scale $s; shot f-11-x$s-month; adb shell input swipe 500 1800 500 900; sleep 2; shot f-12-x$s-calendar
+            adb shell input tap 540 2240; sleep 2; shot f-13-x$s-payslip
+            adb shell input tap 150 2240; sleep 2; shot f-14-x$s-terms
+            adb shell input tap 900 2240; sleep 2; tap 'بلش شغل'; sleep 3; shot f-15-x$s-working
+            home; shot f-16-x$s-widget; open; tap 'خلّص شغل'; sleep 2
+          done
+          adb shell cmd uimode night yes; scale 1.0; shot f-17-dark; tap 'بلش شغل'; sleep 3; shot f-18-dark-working
+          adb shell cmd uimode night no; adb shell pm clear $app; open; tap 'English'; find_text 'Hourly pay'; sleep 1; shot f-19-en-pay
+          tap 'Hourly pay'; adb shell input text 52; adb shell input keyevent 66
+          at=$(find_text 'Start my day'); sleep 2; shot f-20-en-ready; adb shell input tap $at; sleep 3; shot f-21-en-working
+          adb shell input tap $at; adb shell settings put global animator_duration_scale 0; adb shell am force-stop $app; open; find_text 'Start my day'; sleep 2
+          film still 7; adb shell input tap $at; end still
+          adb logcat -d | grep -iE 'chromium|FATAL' | tail -20
+          E
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_7
-          script: ./tests/android.sh
+          script: ./tests/android.sh; r=$?; bash tests/letters.sh; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -34,3 +75,20 @@ jobs:
           path: |
             out/apk/*-Signed.apk
             out/shots
+      - if: always()
+        run: |
+          pip install -q pillow --break-system-packages
+          python3 - <<'P'
+          import glob, io, base64, os
+          from PIL import Image
+          for f in sorted(glob.glob('out/shots/*')):
+              name = os.path.basename(f)
+              if name.endswith('.mp4'): data = open(f, 'rb').read()
+              else:
+                  try: im = Image.open(f).convert('RGB')
+                  except Exception as e: print(f, e); continue
+                  if not name.startswith('f-'): im = im.resize((540, 1200), Image.LANCZOS)
+                  b = io.BytesIO(); im.save(b, 'JPEG', quality=82); data = b.getvalue()
+              s = base64.b64encode(data).decode()
+              for i in range(0, len(s), 30000): print('SHOT', name, s[i:i+30000])
+          P
