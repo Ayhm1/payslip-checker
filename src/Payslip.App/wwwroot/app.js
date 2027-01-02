@@ -166,7 +166,9 @@ function drawFirstClock() {
         // The colors of overtime come with .NET, which knows the rules.
         arc.setAttribute('class', working ? 'normal' : 'rest');
         arc.setAttribute('stroke-dasharray', `${Math.min(100, seconds / 36 / (working ? 12 : 36))} 100`);
-        time.textContent = since ? `${Math.floor(seconds / 3600)}:${new Date(seconds * 1000).toISOString().slice(14, 19)}` : '';
+        const clock = new Date(seconds * 1000).toISOString();
+        // The seconds have a style of their own on the app's clock.
+        time.innerHTML = since ? `${Math.floor(seconds / 3600)}:${clock.slice(14, 16)}<span class="tail">${clock.slice(16, 19)}</span>` : '';
         rest.textContent = resting ? say('عطلة', 'Resting') : '';
         action.textContent = working ? say('خلّص شغل', 'End my day') : say('بلش شغل', 'Start my day');
     };
