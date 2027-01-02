@@ -153,6 +153,7 @@ button:active { transform: scale(.96); }
 .dial .high { stroke: var(--high); }
 .dial .rest { stroke: var(--rest); }
 .pill { min-height: 48px; margin-top: .5rem; padding: 0 1.4rem; font-weight: 600; color: var(--rest); background: none; border: 2px solid currentColor; border-radius: 24px; }
+.pill + small { margin-top: .75rem; }
 .pill + fieldset { margin-top: 1rem; }
 .fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; margin-top: .5rem; }
 .fix label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; margin: 0; }
@@ -352,7 +353,7 @@ nav [aria-current] svg { stroke-width: 2.4; }
 a:active { background-color: var(--press); }
 .pill:active { background-color: var(--rest-soft); }
 /* Only the clock's pill is about rest. */
-.card .pill { color: inherit; border-color: var(--work-line); }
+.card .pill { display: block; color: inherit; border-color: var(--work-line); }
 .card .pill:active { background-color: var(--work-soft); }
 
 /* On the clock: amber starts the work, also out of a rest. A hold is for the rest, so the circle turns teal when letting go will start or end it. */
