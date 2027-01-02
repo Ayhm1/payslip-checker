@@ -304,10 +304,13 @@ nav [aria-current] svg { stroke-width: 2.4; }
 
 /* What is pressed, held, busy or wrong. A press shows in color at once, because the finger hides that the button shrinks. */
 .upload, .file, summary { transition: background-color .15s; }
-:is(button, .upload, .file, summary):active { transition-duration: .05s; }
+:is(button, .upload, .file, summary):active:not(.held) { transition-duration: .05s; }
 @media (hover: hover) {
     :is(.main, .languages button, .hero .dark, .hero form button, .upload, #install):hover:not(:disabled) { background-color: #ffbf48; }
-    :is(.month button, .head button, .choices button[aria-pressed=false], .toast button):hover { background-color: var(--press); }
+    .dial:hover::before { background: radial-gradient(circle at 50% 42%, #ffd07a, #ffbf48 70%); }
+    :is(.month button, .head button, .choices button[aria-pressed=false], .toast button):hover, nav button:not([aria-current]):hover svg, .calendar button:hover:not(.held)::after { background-color: var(--press); }
+    .pill:hover { background-color: var(--press); }
+    :is(.rows > *, summary):hover { background-color: var(--press); border-radius: 14px; box-shadow: -.6rem 0 var(--press), .6rem 0 var(--press); }
     .plain:hover { text-decoration-thickness: 3px; }
 }
 :is(.main, .languages button, .hero .dark, .hero form button, .upload, #install):active:not(:disabled) { background-color: var(--work-press); }
@@ -340,7 +343,9 @@ nav [aria-current] svg { stroke-width: 2.4; }
 
 /* On the calendar: a held empty day takes the color it is about to get, and a saved day that is held alone is about to be deleted. */
 .calendar button { transition: transform .15s, background-color .2s, color .2s; }
-.calendar button:active:not(.held) { filter: brightness(.9); }
+.calendar button::after { border-radius: 16px; }
+.calendar button:active:not(.held)::after { background: var(--press); }
+.calendar :is(.day, .night):not(.ahead) { --press: rgb(0 0 0 / .14); }
 .calendar .resting:not(.day, .night, .off, .running), .legend .resting { background-color: var(--rest-soft); }
 .calendar .held:not(.day, .night, .off, .running) { color: var(--on-work); background-color: var(--work); }
 .calendar :is(.day, .night, .off).held:not(.held ~ .held, :has(~ .held)) { color: var(--bad); text-decoration: line-through; background-color: var(--bad-soft); outline-color: var(--bad); }
