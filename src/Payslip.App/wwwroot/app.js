@@ -170,6 +170,7 @@ function drawFirstClock() {
         rest.textContent = resting ? say('عطلة', 'Resting') : '';
         action.textContent = working ? say('خلّص شغل', 'End my day') : say('بلش شغل', 'Start my day');
     };
+    clearInterval(firstClock?.ticking);
     firstClock = {
         ticking: setInterval(draw, 1000),
         tap(what) {
@@ -187,6 +188,8 @@ function drawFirstClock() {
         },
     };
     button.onclick = () => firstClock.tap('shift');
+    // The widget can be used while the app is still loading.
+    app.backOnScreen = drawFirstClock;
     draw();
 }
 

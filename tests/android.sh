@@ -74,6 +74,10 @@ open; find_text 'آخر وردية'; sleep 2; shot 11-long-saved
 saved=$(adb shell cat /data/data/$app/files/state.json)
 echo "$saved" | grep -o '"Date":"2027-01-05","Start":"07:00:00","End":"16:05:00"'
 
+# Two days later a workday has nothing saved: the widget says so, the app asks, and one tap saves it.
+adb shell "date @\$((\$(date +%s) + 172800))"; home; find_text 'مش مسجل'; shot 11-widget-asks
+open; tap 'آه، من'; find_text 'تسجل [^:"]*: من'; shot 11-saved-by-yes
+
 # Back closes the open day before it leaves the app.
 # The message can cover the calendar until it fades. The comma tells the day from the last shift line, which names it too.
 sleep 12
