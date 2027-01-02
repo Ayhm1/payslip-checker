@@ -4,13 +4,20 @@
   <string name="widget_about">بلش وخلّص الشغل والعطلة بكبسة</string>
   <color name="work">#FFB52E</color>
   <color name="on_work">#1D1402</color>
-  <color name="rest">#34C3B2</color>
-  <color name="card">#F2171E27</color>
-  <color name="ink">#EEF2F6</color>
-  <color name="muted">#9AA7B6</color>
+  <color name="rest">#00756A</color>
+  <color name="rest_soft">#C9F2EA</color>
+  <color name="card">#F2FFFFFF</color>
+  <color name="ink">#121A24</color>
+  <color name="muted">#586474</color>
+  <!-- The round button while the clock runs. Dark in both themes, because amber cannot be seen on white. -->
+  <color name="dial">#222B37</color>
+  <color name="on_dial">#EEF2F6</color>
   <color name="page">#EEF1F5</color>
   <color name="bar">#FFFFFF</color>
+  <!-- The phone's own clock and calendar, which open from the app's fields. Amber, dark enough to be read on white. -->
+  <color name="accent">#A35A00</color>
   <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">@color/accent</item>
     <item name="android:windowBackground">@color/page</item>
     <item name="android:statusBarColor">@color/page</item>
     <item name="android:navigationBarColor">#0D1218</item>

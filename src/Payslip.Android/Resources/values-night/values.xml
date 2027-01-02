@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <color name="rest">#2FD0BD</color>
+  <color name="rest_soft">#0F3F3A</color>
+  <color name="card">#F2171E27</color>
+  <color name="ink">#EEF2F6</color>
+  <color name="muted">#9AA7B6</color>
   <color name="page">#0D1218</color>
   <color name="bar">#171E27</color>
+  <color name="accent">#FFB52E</color>
   <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">@color/accent</item>
     <item name="android:windowBackground">@color/page</item>
     <item name="android:statusBarColor">@color/page</item>
     <item name="android:navigationBarColor">#0D1218</item>

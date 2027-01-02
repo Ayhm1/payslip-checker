@@ -84,8 +84,9 @@ public class MainActivity : Activity
     /// <summary>The colors around the page, for the light or the dark theme the phone has now.</summary>
     void Paint()
     {
-        top!.SetBackgroundResource(Resource.Color.page);
-        bottom!.SetBackgroundResource(Resource.Color.bar);
+        // Not SetBackgroundResource: Android skips it when the name is the same as before, and only the color behind the name changed.
+        top!.SetBackgroundColor(new(GetColor(Resource.Color.page)));
+        bottom!.SetBackgroundColor(new(GetColor(Resource.Color.bar)));
         // A web view is white until the page is drawn.
         web!.SetBackgroundColor(new(GetColor(Resource.Color.page)));
         if (!OperatingSystem.IsAndroidVersionAtLeast(30)) return;

@@ -162,6 +162,7 @@ public class Widget : AppWidgetProvider
         view.SetInt(circle, "setBackgroundResource", working ? Resource.Drawable.circle_work : Resource.Drawable.circle_full);
         view.SetTextColor(Resource.Id.shift, new Color(context.GetColor(working ? Resource.Color.work : Resource.Color.on_work)));
         view.SetTextViewText(Resource.Id.rest, resting ? clock.Text("خلّص\nعطلة","End\nrest") : clock.Text("بلش\nعطلة", "Start\nrest"));
+        view.SetInt(Resource.Id.rest, "setBackgroundResource", resting ? Resource.Drawable.circle_resting : Resource.Drawable.circle_rest);
         view.SetContentDescription(Resource.Id.rest, resting ? clock.Text("خلّص عطلة", "End my rest") : clock.Text("بلش عطلة","Start my rest"));
         view.SetViewVisibility(Resource.Id.rest, working || !said.Rest ? ViewStates.Gone : ViewStates.Visible);
         if (size > 0 && OperatingSystem.IsAndroidVersionAtLeast(31))
