@@ -2,9 +2,9 @@ Two open fonts, cut down to the letters that the app shows, so all three files t
 
 | File | From | Why this one |
 |---|---|---|
-| `arabic.woff2` | Readex Pro 1.205, weights 400 to 700 and the HEXP axis | Its words stayed the easiest to tell apart when they were small and blurred, out of the 35 or so Arabic fonts we tried. HEXP stretches the joins between letters, like a kashida |
+| `arabic.woff2` | Readex Pro 1.205, weights 400 to 700 and the HEXP axis | Of 34 Arabic fonts that we drew small and blurred, it was one of the best at keeping words that look alike apart. HEXP stretches the joins between letters, like a kashida |
 | `latin.woff2` | Readex Pro 1.205, weights 400 to 700 | Drawn together with the Arabic |
-| `numbers.woff2` | Rubik 2.300, weights 400 to 800: digits, their signs, ₪ and Hebrew | Its digits stayed the easiest to tell apart, and can all have the same width. Readex Pro has no ₪ and no Hebrew |
+| `numbers.woff2` | Rubik 2.300, weights 400 to 800: digits, their signs, ₪ and Hebrew | Its digits were among the best in the same test, and can all have the same width. Readex Pro has no ₪ and no Hebrew |
 
 The license is the SIL Open Font License 1.1, in `LICENSE.txt`.
 
